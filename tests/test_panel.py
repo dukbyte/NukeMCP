@@ -25,6 +25,7 @@ class DockTests(unittest.TestCase):
             plugin = Path(directory) / "NukeMCP"
             host = sys.modules["nuke"]
             host._nukemcp_dock_path = None
+            host._nukemcp_runtime = None
             host.menu.return_value.findItem.return_value = None
             with patch.dict(sys.modules, nukemcp=MagicMock()), patch.dict(os.environ, NUKEMCP_TOKEN=""):
                 runpy.run_path(str(plugin / "menu.py"))
