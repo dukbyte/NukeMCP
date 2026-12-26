@@ -1,10 +1,11 @@
 """One reviewed graph operation at a time, exclusively on the GUI thread."""
 import re
+from copy import deepcopy
 
 CLASSES = ("Blur", "Grade", "Transform", "Merge2", "NoOp")
 RANGES = {("Blur", "size"): (0, 500), ("Grade", "gamma"): (0.01, 10),
           ("Transform", "rotate"): (-360, 360)}
-FIELDS = {"create": {"target"}, "set": {"target", "knob", "value"},
+FIELDS = {"chain": {"source", "classes"}, "create": {"target"}, "set": {"target", "knob", "value"},
           "move": {"target", "x", "y"}, "connect": {"target", "source", "index"},
           "disconnect": {"target", "index"}}
 
@@ -13,7 +14,7 @@ def resolve(nuke, plan):
     action = plan.get("action")
     if action not in FIELDS or set(plan) != FIELDS[action] | {"action"}:
         raise ValueError("Unexpected operation or fields")
-    target = plan["target"]
+    target = plan.get("target")
     if action == "create":
         if target not in CLASSES:
             raise ValueError("Unsupported node class")
@@ -26,6 +27,14 @@ def resolve(nuke, plan):
         if node is None or node.fullName() != name:
             raise ValueError("Node unavailable")
         return node
+
+    if action == "chain":
+        classes = plan["classes"]
+        if (not isinstance(classes, list) or not 1 <= len(classes) <= 8 or
+                any(kind not in ("Grade", "Blur", "Transform", "NoOp") for kind in classes)):
+            raise ValueError("Expected 1 to 8 supported single-input nodes")
+        source = lookup(plan["source"])
+        return source, source.xpos(), source.ypos()
 
     node = lookup(target)
     kind = node.Class()
@@ -61,7 +70,7 @@ class Review:
             raise ValueError("Review the existing proposal first")
         if not isinstance(plan, dict):
             raise ValueError("Expected an operation")
-        self.pending = (plan.copy(), nuke.root(), resolve(nuke, plan))
+        self.pending = (deepcopy(plan), nuke.root(), resolve(nuke, plan))
         return {"state": "pending", "next": "Use NukeMCP > Review edit in Nuke"}
 
     def decide(self, nuke, approve):
@@ -76,6 +85,15 @@ class Review:
         undo = nuke.Undo()
         undo.begin("NukeMCP " + action)
         try:
+            if action == "chain":
+                created = []
+                with root:
+                    for i, kind in enumerate(plan["classes"], 1):
+                        child = getattr(nuke.nodes, kind)(inputs=[node])
+                        child.setXYpos(before[1], before[2] + i * 100)
+                        created.append(child.fullName())
+                        node = child
+                return {"created": created, "source": plan["source"]}
             if action == "create":
                 with root:
                     getattr(nuke.nodes, plan["target"])(inputs=[])
