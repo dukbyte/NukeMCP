@@ -28,6 +28,7 @@ def nuke_propose_edit(plan: dict) -> dict:
     """Queue ONE edit for human review. Pending never means applied.
     Exact plan keys by action:
     create: action, target (class Blur, Grade, Transform, Merge2, NoOp).
+    chain: action, source (existing root name), classes (1-8 Grade, Blur, Transform or NoOp).
     Other actions target an existing root node name of those classes.
     move: action, target, x, y (integer coordinates).
     set: action, target, knob, value (Blur size 0..500, Grade gamma 0.01..10,
