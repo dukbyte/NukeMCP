@@ -1,4 +1,4 @@
-# Windows acceptance checklist for NukeMCP 0.6
+# Windows acceptance checklist for NukeMCP 0.7
 
 Use a disposable script, one instance at a time. Repeat in Nuke 15.1v3
 and 17.0v3. Record version, Python version, test result and any Script
@@ -9,7 +9,11 @@ Editor traceback. Remove tokens, keys and project details before sharing.
 - [ ] Start Nuke without installing any provider CLI. Open Settings from the left toolbar.
 - [ ] Confirm account choices come first and Custom Provider is last.
 - [ ] Click Return to Nuke on the browser callback page and verify Nuke activates or flashes.
-- [ ] Test Gemini and Claude browser handoff using non-sensitive text. Check Import reply.
+- [ ] Test Claude browser handoff using non-sensitive text. Check Import reply.
+- [ ] ChatGPT direct login shows Add account or workspace and retains any previous registration.
+- [ ] If using Codex, test Business sign-in, a new question and a follow-up in Nuke.
+- [ ] With Antigravity installed, connect and sign in once. Verify Send stays in Nuke
+      and a follow-up does not open the Gemini website. Test rejection of a proposed edit.
 - [ ] If a desktop Google OAuth client is available, verify model selection and one reply.
 - [ ] Test Higgsfield account login and tool listing. No job should start.
 - [ ] Test OpenCode with an OpenAI-compatible model and a dedicated key.
@@ -30,7 +34,7 @@ Editor traceback. Remove tokens, keys and project details before sharing.
 ## Startup
 
 - [ ] Install the standalone ZIP per README. Check that Window > Custom has no added
-      NukeMCP command and Settings shows NukeMCP 0.6.0.
+      NukeMCP command and Settings shows NukeMCP 0.7.0.
       Skip the temporary NUKE_PATH step when using the ZIP.
 
 - [ ] Follow the README PowerShell launch. Confirm the scanner lists both
