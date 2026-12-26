@@ -1,5 +1,5 @@
 import json
-from . import account, providers, connections
+from . import account, providers, connections, antigravity, codex_agent
 from .providers import complete
 from .graph import review
 
@@ -15,6 +15,7 @@ from .bridge import Bridge, COMMANDS, inspect_graph, settings
 class Reply(QtCore.QThread):
     login = QtCore.Signal(str)
     focus = QtCore.Signal()
+    codex_login = QtCore.Signal(str, str)
     action = "chat"
     failed = False
     key = None
@@ -27,6 +28,13 @@ class Reply(QtCore.QThread):
                     self.registration, self.key = account.authorize(
                         self.host, self.registration, self.login.emit, self.isInterruptionRequested, self.focus.emit)
                     self.choices = account.catalog(self.key)
+                elif self.provider == "antigravity":
+                    antigravity.Editor(self.isInterruptionRequested).run()
+                    self.choices = [("Antigravity agent", "auto")]
+                elif self.provider == "codex":
+                    session = codex_agent.Session(self.codex_login.emit, self.isInterruptionRequested)
+                    session.run(self.method)
+                    self.choices = [("Codex / " + session.info["account"]["planType"], "auto")]
                 elif self.provider in ("google", "higgs_mcp"):
                     self.key = connections.browser_login(self.provider, self.config, self.login.emit,
                                                          self.isInterruptionRequested, self.focus.emit)
@@ -41,6 +49,12 @@ class Reply(QtCore.QThread):
                     self.choices = providers.models(self.provider, self.key, self.selected)
                 if not self.choices:
                     raise RuntimeError("No compatible models returned for this account.")
+            elif self.provider == "antigravity":
+                self.answer = antigravity.Editor(self.isInterruptionRequested).run(self.messages)
+            elif self.provider == "codex":
+                session = codex_agent.Session(self.codex_login.emit, self.isInterruptionRequested)
+                self.answer = session.run("chat", self.messages)
+                self.tokens = session.info.get("tokens")
             elif self.provider == "chatgpt":
                 self.answer, self.tokens = account.answer(self.key, self.model, self.messages)
             elif self.provider == "higgs_mcp":
@@ -215,7 +229,7 @@ class Chat(QtWidgets.QWidget):
 
     def receive(self):
         self.worker.key = None
-        if self.worker.provider == "chatgpt" and self.worker.tokens is not None:
+        if self.worker.provider in ("chatgpt", "codex") and self.worker.tokens is not None:
             self.usage.emit({"tokens": self.worker.tokens})
         if self.worker.failed:
             self.history.pop()
