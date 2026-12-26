@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nukemcp"
-version = "0.7.0"
+version = "0.8.0"
 description = "Discovery, chat and review-gated MCP bridge for Foundry Nuke"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []
 
 [project.optional-dependencies]
-server = ["mcp>=1.9,<2"]
+server = ["tomlkit>=0.13,<1", "mcp>=1.30,<2", "pydantic>=2.11,<3"]
+http = ["mcp>=1.30,<2", "PyJWT[crypto]>=2.12,<3", "uvicorn>=0.34,<1"]
 
 [project.scripts]
 nukemcp-server = "nukemcp.server:main"
