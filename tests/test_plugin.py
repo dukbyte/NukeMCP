@@ -64,10 +64,16 @@ class PluginTests(unittest.TestCase):
                 args=["-m", "nukemcp.server"], env=dict(os.environ))
             async with stdio_client(params) as streams:
                 async with ClientSession(*streams) as session:
-                    await session.initialize()
+                    session_info = await session.initialize()
                     tools = (await session.list_tools()).tools
-                    self.assertEqual(len(tools), 4)
+                    names = {tool.name for tool in tools}
+                    self.assertTrue({"node_list", "node_create", "nuke_get_status"} <= names)
+                    self.assertIn("inspect", session_info.instructions.lower())
+                    self.assertEqual(len((await session.list_resources()).resources), 2)
+                    self.assertTrue((await session.list_prompts()).prompts)
                     for tool in tools:
+                        if tool.name not in ("nuke_status", "nuke_nodes", "nuke_selection", "nuke_propose_edit"):
+                            continue
                         args = {}
                         if tool.name == "nuke_propose_edit":
                             args = {"plan": {"action": "create", "target": "Blur"}}
