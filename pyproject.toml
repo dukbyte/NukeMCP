@@ -4,13 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nukemcp"
-version = "0.1.0"
-description = "Read-only cross-platform discovery prototype for Foundry Nuke and Nuke Studio"
+version = "0.3.0"
+description = "Discovery, chat and review-gated MCP bridge for Foundry Nuke"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []
 
+[project.optional-dependencies]
+server = ["mcp>=1.9,<2"]
+
 [project.scripts]
+nukemcp-server = "nukemcp.server:main"
 nukemcp-discover = "nukemcp.__main__:main"
 
 [tool.setuptools.packages.find]
