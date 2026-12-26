@@ -4,9 +4,106 @@
 
 NukeMCP aims to let an AI assistant inspect and operate Nuke through a carefully controlled bridge, starting with node-graph workflows and growing toward timeline operations, 3D workflows, and developer tooling for Gizmos and plugins.
 
-> **Current status: `v0.1.0` — Environment Discovery Prototype**
->
-> This repository currently contains a read-only cross-platform environment scanner. The MCP server, in-Nuke bridge, and node-graph control are planned next milestones; they are not implemented in this prototype yet.
+## v0.3.0 - Windows plugin test
+
+From the repository root in PowerShell, use a Python 3.10+ environment
+for the optional MCP SDK. Python 3.14 was used for development.
+Keep the checkout in place. The plugin loads directly from it.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[server]"
+$env:NUKEMCP_TOKEN = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+$env:NUKE_PATH = (@((Resolve-Path .\plugin).Path, $env:NUKE_PATH) | Where-Object { $_ }) -join ";"
+& "C:\Program Files\Nuke15.1v3\Nuke15.1.exe"
+```
+
+For 17.0v3 use `C:\Program Files\Nuke17.0v3\Nuke17.0.exe`.
+Test one instance at a time. The environment changes last for this shell.
+Close the launched apps and shell to revert. Startup files are untouched.
+
+Open **NukeMCP > Chat**, run `/status`, select a Blur node and check
+`/selection` and `/nodes`. Use `/clear` to reset history. The floating
+window targets PySide2 and PySide6. Actual Nuke testing is pending.
+
+See the [Windows acceptance checklist](WINDOWS-TEST.md) for sample edits.
+
+### Optional permanent startup
+
+Choose either NUKE_PATH above or this method. Back up your existing
+`.nuke/init.py` and `.nuke/menu.py` first. Keep the entire checkout
+together, for example under `C:/Users/Pouya/.nuke/NukeMCP`. Append
+these lines once to your user `.nuke/init.py`, adjusting the path.
+
+```python
+import nuke
+nuke.pluginAddPath("C:/Users/Pouya/.nuke/NukeMCP/plugin")
+```
+
+The plugin supplies its own GUI-only menu.py. Leave your user menu.py
+alone. Remove the added lines to uninstall. The launch token is still
+needed for MCP. Set it before starting Nuke and the client, using the
+same PowerShell session. Generate a fresh secret per workstation.
+See [Foundry startup scripts](https://support.foundry.com/hc/en-us/articles/360003811839-Q100490-What-are-the-init-py-and-menu-py-startup-script-files).
+
+### In-Nuke chat
+
+Before starting Nuke, set `$env:NUKEMCP_PROVIDER` and
+`$env:NUKEMCP_MODEL` to a provider below and an available model ID.
+Leaving the model unset keeps chat command-only.
+
+| Provider | Requirements |
+| --- | --- |
+| openai | OPENAI_API_KEY and a Chat Completions compatible model |
+| anthropic | ANTHROPIC_API_KEY and a Claude Messages model |
+| ollama (default) | Ollama on 127.0.0.1 port 11434 |
+| lmstudio | LM Studio local server on 127.0.0.1 port 1234 without auth |
+
+API billing is separate from client subscriptions. Keep API keys out
+of scripts and settings files. Nuke plugins can read process environment
+variables. Use trusted plugins only. Free text sends recent conversation
+and up to 50 selected node names and classes to the displayed provider.
+Model replies are advisory. To review a structured edit directly, type
+`/propose {"action":"create","target":"Blur"}` in Chat.
+
+### Connect an MCP client
+
+Configure a stdio server with the absolute path to
+`.venv\Scripts\nukemcp-server.exe` as its command, no arguments.
+Launch the client from the same PowerShell so it inherits NUKEMCP_TOKEN,
+or supply the identical secret through its private environment settings.
+Keep the token out of source control. The client may forward tool results
+to its AI provider. Only connect trusted clients.
+
+For [Codex](https://developers.openai.com/codex/mcp/), add to
+`~/.codex/config.toml` using the actual absolute path:
+
+```toml
+[mcp_servers.nukemcp]
+command = 'C:\Users\Pouya\.nuke\NukeMCP\.venv\Scripts\nukemcp-server.exe'
+env_vars = ["NUKEMCP_TOKEN", "NUKEMCP_PORT"]
+```
+
+For [Claude Code](https://code.claude.com/docs/en/mcp), run from the
+checkout in the shell containing NUKEMCP_TOKEN:
+
+```powershell
+claude mcp add --transport stdio nukemcp -- "$((Resolve-Path .\.venv\Scripts\nukemcp-server.exe).Path)"
+claude
+```
+
+Use `nuke_propose_edit` to request one change. Open **NukeMCP > Review edit**
+to approve or reject it. A pending result only confirms queuing.
+Supported root-level targets are Blur, Grade, Transform, Merge2 and NoOp.
+Supported changes include create, move, connect, disconnect and static
+Blur size, Grade gamma or Transform rotate. Use Nuke Undo to reverse edits.
+No automatic saving, deletion, arbitrary scripts or multi-edit transactions.
+
+Try `nuke_status`, `nuke_nodes` and `nuke_selection`. The bridge listens
+on 127.0.0.1:54831. Set NUKEMCP_PORT in both environments to change it.
+Missing tokens or occupied ports leave chat available with a warning.
+Run the full test suite with
+`.\.venv\Scripts\python.exe -m unittest discover -s tests -v`.
 
 ## Repository description
 
@@ -52,7 +149,7 @@ MCP-compatible AI client (e.g. ChatGPT)
 
 ### Why use an in-Nuke bridge?
 
-Nuke provides its own embedded Python environment and runtime modules. The `nuke` module should not be imported into an unrelated system Python process. NukeMCP therefore plans to load a small Bridge inside Nuke (using its startup/plugin mechanism) and communicate with it from a separate MCP server.
+Nuke provides its own embedded Python environment and runtime modules. The `nuke` module should not be imported into an unrelated system Python process. NukeMCP loads a small Bridge inside Nuke (using its startup/plugin mechanism) and communicate with it from a separate MCP server.
 
 Nuke UI and graph mutations must be dispatched safely to Nuke's main thread. The bridge/server boundary will use validated, structured requests and responses.
 
@@ -76,7 +173,7 @@ The current code can:
 - Python 3.9 or newer.
 - No third-party Python packages are required for the discovery prototype.
 
-Nuke itself is not required to run the scanner. A Nuke installation is needed for future Bridge integration and testing.
+Nuke itself is not required to run the scanner. A Nuke installation is needed for Bridge integration and testing.
 
 ## Quick start
 
@@ -183,43 +280,6 @@ The usual user plugin directory is:
 ~/.nuke
 ```
 
-## Important Nuke startup-script safety
-
-Nuke commonly uses `init.py` and `menu.py` startup scripts in plugin paths, including the user's `.nuke` directory.
-
-When Bridge installation is implemented, NukeMCP must:
-
-1. Detect existing `init.py` and `menu.py` files.
-2. Back them up before making any change.
-3. Add a small managed loader entry rather than replacing the files.
-4. Make installation and uninstallation reversible.
-5. Never silently overwrite a user's custom scripts.
-
-The current prototype does not perform any of these changes.
-
-## Project structure
-
-```text
-NukeMCP/
-├── nukemcp/
-│   ├── __main__.py
-│   ├── models.py
-│   ├── processes.py
-│   ├── planning.py
-│   ├── reporting.py
-│   ├── scanner.py
-│   └── platform/
-│       ├── base.py
-│       ├── windows.py
-│       ├── linux.py
-│       └── macos.py
-├── tests/
-│   └── test_scanner_helpers.py
-├── .gitignore
-├── pyproject.toml
-└── README.md
-```
-
 ## Roadmap
 
 ### Phase 1 — Environment discovery
@@ -233,11 +293,11 @@ NukeMCP/
 
 ### Phase 2 — In-Nuke Bridge
 
-- [ ] Bootstrap loaded from Nuke's plugin/startup path.
-- [ ] Detect Nuke version, runtime, and application mode.
-- [ ] Authenticated local communication endpoint.
-- [ ] Command queue and structured request/response messages.
-- [ ] Main-thread dispatcher for Nuke API and UI operations.
+- [x] Bootstrap loaded from Nuke's plugin/startup path.
+- [x] Detect Nuke version, runtime, and application mode.
+- [x] Authenticated local communication endpoint.
+- [x] Command queue and structured request/response messages.
+- [x] Main-thread dispatcher for Nuke API and UI operations.
 - [ ] Logging, timeouts, cancellation, and error reporting.
 
 ### Phase 3 — Node Graph Control
@@ -254,7 +314,7 @@ NukeMCP/
 ### Phase 4 — MCP Server
 
 - [ ] Implement MCP tools and resources.
-- [ ] Connect the MCP server to the local Bridge.
+- [x] Connect the MCP server to the local Bridge.
 - [ ] Test tools with MCP Inspector.
 - [ ] Add permission levels and operation approvals.
 - [ ] Connect an MCP-compatible AI client.
