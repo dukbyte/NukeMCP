@@ -61,17 +61,32 @@ class DockTests(unittest.TestCase):
                 dock.connect_button.click()
                 self.assertEqual(dock.chat.web, "https://claude.ai/new")
                 self.assertFalse(dock.chat.import_button.isHidden())
+                prefs.setValue("registration", '{"client":"previous","subject":"previous-id"}')
                 dock.provider.setCurrentIndex(0)
+                self.assertEqual(dock.workspace.currentData(), "")
+                self.assertEqual(dock.workspace.count(), 2)
                 self.assertTrue(dock.model.isHidden())
-                with patch.object(panel.ui.account, "authorize", return_value=({"client":"demo"}, "secret")), patch.object(
+                with patch.object(panel.ui.account, "authorize", return_value=({"client":"demo"}, "secret")) as auth, patch.object(
                         panel.ui.account, "catalog", return_value=[("AI", "demo")]):
                     dock.connect_button.click()
                     self.assertTrue(dock.job.wait(3000))
                     app.processEvents()
                     self.assertEqual(dock.chat.model, "demo")
+                    self.assertEqual(auth.call_args.args[1], {})
+                    self.assertEqual(dock.workspace.count(), 3)
+                    self.assertEqual(dock.workspace.currentData(), "demo")
+                    self.assertEqual(dock.workspace.itemData(1), "previous")
                     self.assertNotIn("secret", Path(prefs.fileName()).read_text())
                 dock.disconnect_button.click()
                 self.assertFalse(dock.chat.key)
+                self.assertNotIn("gemini_web", options)
+                dock.provider.setCurrentIndex(options.index("antigravity"))
+                with patch.object(panel.ui.antigravity.Editor, "run", return_value=""):
+                    dock.connect_button.click()
+                    self.assertTrue(dock.job.wait(3000))
+                    app.processEvents()
+                    self.assertIsNone(dock.chat.web)
+                    self.assertEqual(dock.chat.send.text(), "Send")
                 dock.provider.setCurrentIndex(dock.provider.findData("openai"))
                 with patch.dict(os.environ, OPENAI_API_KEY=""):
                     dock.connect_button.click()
