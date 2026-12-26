@@ -1,9 +1,19 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from .base import add_candidate, path_executables
+
+
+LAUNCHER = re.compile(r"(?:Nuke(?:X|Studio|Assist)?|Hiero)(?:\d+(?:\.\d+)*(?:v\d+)?)?\.exe", re.I)
+
+
+def add_launchers(found, location, source):
+    for path in location.iterdir() if location.is_dir() else (location,):
+        if LAUNCHER.fullmatch(path.name):
+            add_candidate(found, path, source)
 
 
 def discover(found: dict[str, dict], searched: list[str], notes: list[str]) -> None:
@@ -16,8 +26,7 @@ def discover(found: dict[str, dict], searched: list[str], notes: list[str]) -> N
         if root.exists():
             for folder in root.glob("Nuke*"):
                 if folder.is_dir():
-                    for name in ("Nuke.exe", "NukeX.exe", "NukeStudio.exe", "NukeAssist.exe", "Hiero.exe"):
-                        add_candidate(found, folder / name, "standard-install-directory")
+                    add_launchers(found, folder, "standard-install-directory")
 
     for executable in path_executables(["Nuke", "Nuke.exe", "NukeX", "NukeStudio", "Hiero"]):
         add_candidate(found, executable, "PATH")
@@ -50,13 +59,8 @@ def discover(found: dict[str, dict], searched: list[str], notes: list[str]) -> N
                                     except OSError:
                                         pass
                                 if location:
-                                    candidate = Path(str(location).strip('"'))
-                                    if candidate.is_file():
-                                        add_candidate(found, candidate, "windows-uninstall-registry")
-                                    elif candidate.is_dir():
-                                        for exe in candidate.glob("*.exe"):
-                                            if any(x in exe.name.lower() for x in ("nuke", "hiero")):
-                                                add_candidate(found, exe, "windows-uninstall-registry")
+                                    candidate = Path(re.sub(r",-?\d+$", "", str(location)).strip('"'))
+                                    add_launchers(found, candidate, "windows-uninstall-registry")
                         except OSError:
                             continue
             except OSError:
