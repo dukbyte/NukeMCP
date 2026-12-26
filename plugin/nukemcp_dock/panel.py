@@ -17,10 +17,11 @@ except ImportError:
 
 PANEL_ID = "com.nukemcp.Assistant"
 WIDGET = "NukeMCPAssistant"
-WEB = {"gemini_web": "https://gemini.google.com/app", "claude_web": "https://claude.ai/new"}
-BROWSER = ("chatgpt", "google", "higgs_mcp")
+WEB = {"claude_web": "https://claude.ai/new"}
+BROWSER = ("chatgpt", "google", "higgs_mcp", "codex", "antigravity")
 COMPATIBLE = ("custom", "opencode")
-PROVIDERS = {"chatgpt": "ChatGPT", "gemini_web": "Gemini / browser", "claude_web": "Claude / browser",
+PROVIDERS = {"chatgpt": "ChatGPT", "codex": "ChatGPT / Codex (Business)",
+             "antigravity": "Gemini / Antigravity", "claude_web": "Claude / browser",
              "google": "Gemini / Google OAuth", "higgs_mcp": "Higgsfield / account",
              "ollama": "Ollama", "lmstudio": "LM Studio", "opencode": "OpenCode / Console",
              "openai": "OpenAI API", "anthropic": "Claude API", "gemini": "Gemini API",
@@ -49,6 +50,11 @@ class Assistant(QtWidgets.QWidget):
         self.provider = QtWidgets.QComboBox()
         for key, label in PROVIDERS.items():
             self.provider.addItem(label, key)
+        self.workspace = QtWidgets.QComboBox()
+        self.codex_method = QtWidgets.QComboBox()
+        self.codex_method.addItem("Use existing login or sign in", "connect")
+        self.codex_method.addItem("Switch account / browser", "chatgpt")
+        self.codex_method.addItem("Sign in with device code", "chatgptDeviceCode")
         self.hint = QtWidgets.QLabel()
         self.hint.setWordWrap(True)
         self.secret = QtWidgets.QLineEdit()
@@ -88,7 +94,7 @@ class Assistant(QtWidgets.QWidget):
             bridge.display("External MCP clients disabled. In-panel chat works independently.")
         else:
             bridge.display(ui.status, "Warning" if ui.status.startswith("Bridge offline") else "")
-        for control in (self.provider, self.hint, self.url, self.api_model, self.secret, self.timeout, self.request_id, self.connect_button,
+        for control in (self.provider, self.hint, self.workspace, self.codex_method, self.url, self.api_model, self.secret, self.timeout, self.request_id, self.connect_button,
                         self.result, self.disconnect_button, self.usage, self.usage_link,
                         self.model_label, self.model, self.cloud, self.share, self.save,
                         QtWidgets.QLabel("NukeMCP " + __version__), bridge):
@@ -98,17 +104,47 @@ class Assistant(QtWidgets.QWidget):
         self.accounts = {}
         self.default = os.getenv("NUKEMCP_PROVIDER", "chatgpt").lower()
         key = self.prefs.value("provider", self.default)
+        if key == "gemini_web":
+            key = "antigravity"
         self.provider.setCurrentIndex(max(0, self.provider.findData(key)))
         self.provider.currentIndexChanged.connect(self.populate)
         self.populate()
         self.apply(False)
         self.tabs.setCurrentIndex(requested_tab)
 
+    def registrations(self):
+        entries = json.loads(self.prefs.value("chatgpt/registrations", "[]"))
+        legacy = json.loads(self.prefs.value("registration", "{}"))
+        if legacy.get("client") and not any(item["client"] == legacy["client"] for item in entries):
+            entries.append(legacy)
+        return entries
+
+    def remember(self, record, active):
+        entries = self.registrations()
+        for index, previous in enumerate(entries):
+            if previous["client"] == record["client"]:
+                entries[index] = record
+                break
+        else:
+            entries.append(record)
+        self.prefs.setValue("chatgpt/registrations", json.dumps(entries))
+        if active:
+            self.prefs.setValue("chatgpt/active", record["client"])
+        self.prefs.sync()
+
     def update_usage(self, info):
         self.usage.setText("Last ChatGPT request: {:,} tokens".format(info["tokens"]))
 
     def populate(self):
         key = self.provider.currentData()
+        self.workspace.setVisible(key == "chatgpt")
+        self.codex_method.setVisible(key == "codex")
+        if key == "chatgpt":
+            self.workspace.clear()
+            self.workspace.addItem("Add account or workspace", "")
+            for i, item in enumerate(self.registrations(), 1):
+                self.workspace.addItem("Saved workspace %d (...%s)" % (i, item["client"][-6:]), item["client"])
+            self.workspace.setCurrentIndex(max(0, self.workspace.findData(self.prefs.value("chatgpt/active", ""))))
         local = key in LOCAL
         media = key == "higgsfield"
         linked = key in self.accounts
@@ -132,7 +168,7 @@ class Assistant(QtWidgets.QWidget):
         if key in COMPATIBLE:
             self.connect_button.setText("Use provider")
         self.disconnect_button.setVisible(linked)
-        self.usage.setVisible(key == "chatgpt")
+        self.usage.setVisible(key in ("chatgpt", "codex"))
         self.usage_link.setVisible(key == "chatgpt")
         self.model_label.setVisible(local)
         self.model.setVisible(local)
@@ -154,6 +190,13 @@ class Assistant(QtWidgets.QWidget):
         elif key in WEB:
             self.hint.setText("Manual handoff. Copy your prompt from Nuke, paste it in the provider website, "
                               "then copy the reply and click Import reply. No account credentials enter Nuke.")
+        elif key == "antigravity":
+            self.hint.setText("Use Google's installed Antigravity agent (agy acp). Sign in once with Google "
+                              "if prompted. Replies stay in Nuke. Your agent settings and hooks may apply.")
+        elif key == "codex":
+            self.hint.setText("Requires Codex on this workstation and workspace permission. "
+                              "Choose your Business workspace when signing in. Codex manages a separate "
+                              "saved login. Disconnect stops panel use but keeps that login.")
         elif key == "google":
             self.hint.setText("Choose your Google Cloud desktop client JSON. This requests cloud-platform "
                               "permission for Gemini API access. Project billing applies independently of Gemini Pro.")
@@ -166,8 +209,8 @@ class Assistant(QtWidgets.QWidget):
             self.hint.setText("OpenAI-compatible Chat Completions. Use a trusted HTTPS base URL or HTTP on "
                               "localhost. Your first message sends chat and any key to this endpoint.")
         elif key == "chatgpt":
-            self.hint.setText("Sign in with OpenAI in your browser. Requires an eligible plan and app. "
-                              "Chat stays here. Reconnect after closing the panel or token expiry.")
+            self.hint.setText("Direct plan sharing requires an eligible account. For Business try ChatGPT / "
+                              "Codex. For a workspace error, cancel and choose Add account or workspace.")
         elif media:
             self.hint.setText("Use a Higgsfield API key pair and a job ID. Check existing jobs only.")
         else:
@@ -219,7 +262,13 @@ class Assistant(QtWidgets.QWidget):
             host = self.prefs.value("hostId") or uuid.uuid4().urn
             self.prefs.setValue("hostId", host)
             job.host = host
-            job.registration = json.loads(self.prefs.value("registration", "{}"))
+            job.registration = next((r for r in self.registrations()
+                                     if r["client"] == self.workspace.currentData()), {})
+        elif key == "codex":
+            job.method = self.codex_method.currentData()
+            job.codex_login.connect(self.codex_prompt)
+        elif key == "antigravity":
+            self.result.display("Starting Antigravity...")
         elif key in ("google", "higgs_mcp"):
             job.config = None
             if key == "google":
@@ -252,7 +301,9 @@ class Assistant(QtWidgets.QWidget):
             job.login.connect(self.open_browser)
             job.focus.connect(self.return_to_nuke)
         self.job = job
-        self.result.display("Starting browser sign-in..." if key in BROWSER else "Checking credentials...")
+        self.workspace.setEnabled(False)
+        self.codex_method.setEnabled(False)
+        self.result.display("Checking login. Complete sign-in if prompted." if key in BROWSER else "Checking credentials...")
         for widget in (self.provider, self.save, self.disconnect_button, self.chat.send, self.secret, self.api_model):
             widget.setEnabled(False)
         self.connect_button.setEnabled(key in BROWSER)
@@ -272,15 +323,31 @@ class Assistant(QtWidgets.QWidget):
         QtWidgets.QApplication.alert(window, 5000)
         show(self.tabs.currentIndex())
 
+    @QtCore.Slot(str, str)
+    def codex_prompt(self, url, code):
+        target = QtCore.QUrl(url)
+        if target.scheme() != "https" or target.host() not in ("auth.openai.com", "chatgpt.com"):
+            self.job.requestInterruption()
+            self.result.display("Unexpected Codex sign-in URL.", "Error")
+            return
+        self.open_browser(url)
+        if code:
+            self.result.display("Enter this code only on the OpenAI device page: " + code)
+
     def open_browser(self, url):
         if self.job and QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromEncoded(url.encode())):
-            self.result.display("Complete sign-in in your browser, then return here.")
+            self.result.display("Complete sign-in in your browser. If you see a workspace denial, "
+                                "cancel here and select Add account or workspace." if self.job.provider == "chatgpt"
+                                else "Complete sign-in in your browser, then return here.")
         elif self.job:
             self.job.requestInterruption()
             self.job.browser_failed = True
 
     def account_done(self):
         job, self.job = self.job, None
+        self.workspace.setEnabled(True)
+        self.codex_method.setEnabled(True)
+        self.codex_method.setCurrentIndex(0)
         for widget in (self.provider, self.disconnect_button, self.chat.send, self.connect_button, self.secret, self.api_model):
             widget.setEnabled(True)
         if job.provider in BROWSER:
@@ -288,7 +355,7 @@ class Assistant(QtWidgets.QWidget):
         if job.failed or getattr(job, "cancelled", False) or getattr(job, "browser_failed", False):
             manual = self.api_model.text()
             if job.provider == "chatgpt" and job.registration:
-                self.prefs.setValue("registration", json.dumps(job.registration))
+                self.remember(job.registration, False)
             self.populate()
             self.api_model.setText(manual)
             self.result.display("Could not open your default browser." if getattr(job, "browser_failed", False)
@@ -296,7 +363,7 @@ class Assistant(QtWidgets.QWidget):
                                 "Warning" if getattr(job, "cancelled", False) else "Error")
             return
         if job.provider == "chatgpt":
-            self.prefs.setValue("registration", json.dumps(job.registration))
+            self.remember(job.registration, True)
         elif job.provider in KEYS and job.provider != "higgsfield":
             self.prefs.setValue(job.provider + "/manual", job.selected)
         self.accounts[job.provider] = (job.key, job.choices)
@@ -312,7 +379,7 @@ class Assistant(QtWidgets.QWidget):
             return
         key = self.provider.currentData()
         self.accounts.pop(key, None)
-        if key == "chatgpt":
+        if key in ("chatgpt", "codex"):
             self.usage.clear()
         if self.chat.provider == key:
             self.apply(False)
