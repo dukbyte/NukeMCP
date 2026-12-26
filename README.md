@@ -4,11 +4,41 @@
 
 NukeMCP aims to let an AI assistant inspect and operate Nuke through a carefully controlled bridge, starting with node-graph workflows and growing toward timeline operations, 3D workflows, and developer tooling for Gizmos and plugins.
 
-## v0.3.0 - Windows plugin test
+## Install the standalone NukeMCP 0.4.0
+
+For an existing 0.3.1 installation, close Nuke and copy the **contents**
+of the new NukeMCP folder into the old plugin directory. Its existing
+init.py path can stay unchanged. Keep a backup and enable only one copy.
+For a fresh installation follow these steps.
+
+1. Exit all Nuke sessions. Back up your user startup scripts. Disable previous
+   NukeMCP loader entries in init.py, menu.py or NUKE_PATH, leaving other plugins alone.
+2. Extract [NukeMCP.zip](NukeMCP.zip) into your .nuke directory.
+   Check that `.nuke/NukeMCP/menu.py`, `NukeMCP.png` and the folder
+   `nukemcp_dock` sit together. Do not overwrite your own menu.py.
+3. Add this once to your user `.nuke/init.py`:
+
+```python
+import nuke
+nuke.pluginAddPath("./NukeMCP")
+```
+
+4. Restart Nuke. Look for the teal icon in the left Nodes toolbar or
+   **Window > Custom > NukeMCP**. Settings shows **NukeMCP 0.4.0**.
+   To confirm the loaded directory in Nuke's Script Editor, run
+   `print(getattr(nuke, "_nukemcp_dock_path", "Plugin loader did not run"))`.
+   If the old top-level menu remains, check for another startup entry.
+   To uninstall, remove the added path and restart.
+
+The standalone folder runs the UI without the repository. For external MCP
+clients, install the server separately as below and share a token. Skip
+the NUKE_PATH line if the dock is already registered in init.py.
+
+## Developer checkout and server setup
 
 From the repository root in PowerShell, use a Python 3.10+ environment
 for the optional MCP SDK. Python 3.14 was used for development.
-Keep the checkout in place. The plugin loads directly from it.
+After changing the source, run `python build_plugin.py` to refresh plugin/ and the ZIP.
 
 ```powershell
 python -m venv .venv
@@ -22,48 +52,65 @@ For 17.0v3 use `C:\Program Files\Nuke17.0v3\Nuke17.0.exe`.
 Test one instance at a time. The environment changes last for this shell.
 Close the launched apps and shell to revert. Startup files are untouched.
 
-Open **NukeMCP > Chat**, run `/status`, select a Blur node and check
-`/selection` and `/nodes`. Use `/clear` to reset history. The floating
-window targets PySide2 and PySide6. Actual Nuke testing is pending.
+Click the teal NukeMCP icon in the left Nodes toolbar and open **Chat**, run `/status`, select a Blur node and check
+`/selection` and `/nodes`. Use `/clear` to reset history. The dock targets the Properties pane. If that pane is missing, use Nuke's
+Pane menu to open NukeMCP in your preferred pane and save the layout.
+The new panel still needs real Nuke testing.
 
 See the [Windows acceptance checklist](WINDOWS-TEST.md) for sample edits.
 
-### Optional permanent startup
+### ChatGPT sign-in on the Nuke workstation
 
-Choose either NUKE_PATH above or this method. Back up your existing
-`.nuke/init.py` and `.nuke/menu.py` first. Keep the entire checkout
-together, for example under `C:/Users/Pouya/.nuke/NukeMCP`. Append
-these lines once to your user `.nuke/init.py`, adjusting the path.
+1. Install [Codex CLI](https://developers.openai.com/codex/cli/) on that computer.
+   With Node.js and npm available, run `npm install -g @openai/codex`.
+   Check `codex --version` and restart Nuke so it inherits PATH.
+2. Choose Settings > ChatGPT (Codex) > Connect. Use Browser or Device code.
+   Enter credentials only on OpenAI's sign-in page. Never share login codes.
+   If device login is disabled for your account, use Browser.
+3. Leave Model ID empty for the Codex default. Save and return to Chat.
+   The embedded assistant uses the Codex app server directly. It works with
+   the external MCP bridge offline. It requires a plan with Codex access.
+4. Try "Create a Blur node". A recognized single-operation JSON response
+   shows Review suggested edit. Inspect the proposal before accepting.
+   A prose response will leave the graph unchanged.
+5. In Settings, Refresh usage reads the Codex account and limit windows.
+   Last-request tokens include context. The countdown uses the provider reset
+   timestamp. The plugin cannot infer account-wide ChatGPT token totals,
+   exact tokens left, or when future requests will exhaust a quota.
+   After restarting Nuke use Refresh usage to check an existing sign-in.
 
-```python
-import nuke
-nuke.pluginAddPath("C:/Users/Pouya/.nuke/NukeMCP/plugin")
-```
-
-The plugin supplies its own GUI-only menu.py. Leave your user menu.py
-alone. Remove the added lines to uninstall. The launch token is still
-needed for MCP. Set it before starting Nuke and the client, using the
-same PowerShell session. Generate a fresh secret per workstation.
-See [Foundry startup scripts](https://support.foundry.com/hc/en-us/articles/360003811839-Q100490-What-are-the-init-py-and-menu-py-startup-script-files).
+The plugin uses a separate Codex profile in `~/.nukemcp/codex`.
+Codex manages its credential storage, which can include local auth.json.
+Keep this folder private and use Sign out on shared machines. Never copy
+it into the plugin distribution. ChatGPT login and usage are provided via
+[Codex App Server](https://developers.openai.com/codex/app-server/).
+Claude Code, Gemini CLI and Higgsfield entries open external setup guides.
+Their subscription logins stay with the respective clients.
 
 ### In-Nuke chat
 
-Before starting Nuke, set `$env:NUKEMCP_PROVIDER` and
-`$env:NUKEMCP_MODEL` to a provider below and an available model ID.
-Leaving the model unset keeps chat command-only.
+Choose **Settings** from the left toolbar icon or the panel tab.
+Pick a provider and enter its model ID or choose a previously saved ID.
+Save to apply immediately and reset the model conversation. Saved preferences
+override NUKEMCP_PROVIDER and NUKEMCP_MODEL defaults. Outside ChatGPT, a blank model leaves
+local commands available. The checkbox controls selection sharing (off by
+default). Set cloud keys in the environment before starting Nuke.
+The panel stores preferences in per-user Qt settings without API keys.
+Chat works independently of the MCP bridge.
 
 | Provider | Requirements |
 | --- | --- |
 | openai | OPENAI_API_KEY and a Chat Completions compatible model |
 | anthropic | ANTHROPIC_API_KEY and a Claude Messages model |
-| ollama (default) | Ollama on 127.0.0.1 port 11434 |
+| gemini | GEMINI_API_KEY and a compatible Gemini model |
+| ollama | Ollama on 127.0.0.1 port 11434 |
 | lmstudio | LM Studio local server on 127.0.0.1 port 1234 without auth |
 
 API billing is separate from client subscriptions. Keep API keys out
 of scripts and settings files. Nuke plugins can read process environment
 variables. Use trusted plugins only. Free text sends recent conversation
-and up to 50 selected node names and classes to the displayed provider.
-Model replies are advisory. To review a structured edit directly, type
+and, when enabled, up to 50 selected node names and classes to the displayed provider.
+Graph proposals require explicit review. To review a structured edit directly, type
 `/propose {"action":"create","target":"Blur"}` in Chat.
 
 ### Connect an MCP client
