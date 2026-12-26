@@ -11,6 +11,10 @@ def complete(provider, model, messages):
     if provider == "openai":
         headers["Authorization"] = "Bearer " + os.environ["OPENAI_API_KEY"]
         connection = HTTPSConnection("api.openai.com", timeout=90)
+    elif provider == "gemini":
+        headers["Authorization"] = "Bearer " + os.environ["GEMINI_API_KEY"]
+        connection = HTTPSConnection("generativelanguage.googleapis.com", timeout=90)
+        path = "/v1beta/openai/chat/completions"
     elif provider == "anthropic":
         headers.update({"x-api-key": os.environ["ANTHROPIC_API_KEY"],
                         "anthropic-version": "2023-06-01"})
