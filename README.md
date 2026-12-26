@@ -4,7 +4,7 @@
 
 NukeMCP aims to let an AI assistant inspect and operate Nuke through a carefully controlled bridge, starting with node-graph workflows and growing toward timeline operations, 3D workflows, and developer tooling for Gizmos and plugins.
 
-## Install the standalone NukeMCP 0.6.0
+## Install the standalone NukeMCP 0.7.0
 
 For an existing installation, close Nuke and copy the **contents**
 of the new NukeMCP folder into the old plugin directory. Its existing
@@ -23,7 +23,7 @@ import nuke
 nuke.pluginAddPath("./NukeMCP")
 ```
 
-4. Restart Nuke. Look for the teal icon in the left Nodes toolbar. Settings shows **NukeMCP 0.6.0**.
+4. Restart Nuke. Look for the teal icon in the left Nodes toolbar. Settings shows **NukeMCP 0.7.0**.
    To confirm the loaded directory in Nuke's Script Editor, run
    `print(getattr(nuke, "_nukemcp_dock_path", "Plugin loader did not run"))`.
    If the old top-level menu remains, check for another startup entry.
@@ -61,9 +61,34 @@ See the [Windows acceptance checklist](WINDOWS-TEST.md) for sample edits.
 ### In-panel AI on the Nuke workstation
 
 Open Settings from the teal Nodes toolbar icon. Browser handoff is optional.
-No CLI, external MCP server, or NUKEMCP_TOKEN is needed for panel chat.
+Panel chat works without an external MCP server or NUKEMCP_TOKEN.
+Direct ChatGPT, Google Cloud and API providers work without local agents.
+Two optional account integrations use official runtimes on the Nuke workstation.
+
+- **ChatGPT / Codex (Business)** uses [Codex App Server](https://developers.openai.com/codex/app-server/)
+  and needs Codex on PATH. Verify codex --version on the Nuke computer.
+  Choose browser or device sign-in and the Business workspace. Your workspace
+  must allow Codex. Device login may require admin enablement. The dedicated
+  profile ~/.nukemcp/business-codex can contain sensitive credentials.
+  Disconnect detaches the panel only. Use Switch account to replace the login.
+- **Gemini / Antigravity** uses Google's [official ACP agent](https://antigravity.google/docs/ide/extensions/acp/).
+  Verify agy acp --help on the Nuke computer. Connect uses the agent's current
+  login or starts Google authorization if requested by the agent. Type in Nuke
+  and read replies there. No browser prompt handoff or token export is used.
+  The agent controls its own model, account, quota, hooks and retention.
+  Disconnect does not sign out the Google account. Each request starts a
+  fresh agent session with recent chat context in a temporary directory.
+  The plugin requests sandboxing and declines ACP permission prompts.
+  Use trusted runtime configurations. Neither runtime is installed by this ZIP.
+
 
 - **ChatGPT** opens the system browser for [OpenAI sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+  If the browser displays 3p_login_workspace_scope_denied, cancel the pending
+  login in Settings and choose **Add account or workspace**. Sign in with an
+  authorized account. Each saved registration targets one workspace.
+  If a new registration is denied, ask the administrator or OpenAI support
+  to check eligibility with the request ID. Business plan access to Codex
+  and direct third-party ChatGPT plan access are separate.
   After consent the browser offers a single-use Return to Nuke button for 90 seconds.
   NukeMCP asks Windows to activate Nuke. Switch back manually if focus is blocked.
   Browser authorization is the supported direct login method. Windows uses built-in signature verification.
@@ -73,7 +98,7 @@ No CLI, external MCP server, or NUKEMCP_TOKEN is needed for panel chat.
   partner approval. Paid inference is unverified. If refused, the separate
   OpenAI API entry supports API billing. Last-response tokens come from the
   Responses API. View limits in ChatGPT Settings. No local reset estimate is shown.
-- **Gemini / browser and Claude / browser** work with your existing web sessions.
+- **Claude / browser** works with your existing web session.
   Choose Use browser handoff, enter a request, then Copy and open. The clipboard
   receives your prompt, instructions and optional selection. Paste in the browser.
   Copy the response and select Import reply from clipboard. JSON edits still require
@@ -120,7 +145,7 @@ reports API_KEY_INVALID, check the full key in Google AI Studio. For project
 restrictions see [Google's API key guide](https://ai.google.dev/gemini-api/docs/api-key).
 Share only the step, HTTP status and reason when reporting an issue.
 
-Provider credentials stay in memory. Reconnect after restarting or token expiry.
+Direct provider tokens stay in memory. Official runtimes manage their own saved logins. Reconnect after restarting or token expiry.
 The host UUID and ChatGPT registration identifiers persist in user preferences.
 Disconnect clears the local connection. Manage app access on the provider site.
 The old 0.4 Codex profile is unused. Use only trusted plugins on the workstation.
