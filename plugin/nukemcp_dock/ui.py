@@ -9,7 +9,7 @@ try:
 except ImportError:
     from PySide2 import QtCore, QtWidgets, QtGui
 
-from .bridge import Bridge, COMMANDS, inspect_graph, settings
+from .bridge import COMMANDS, inspect_graph
 
 
 class Reply(QtCore.QThread):
@@ -247,12 +247,13 @@ def review_edit():
         nuke.message("No pending edit.")
         return
     plan, _, before = review.pending
-    details = json.dumps(plan, indent=2)
+    summary = review.describe()
+    details = json.dumps(summary, indent=2)
     if plan["action"] in ("connect", "disconnect"):
         details += "\nCurrent input: " + (before[1].fullName() if before[1] else "empty")
     try:
-        result = review.decide(nuke, nuke.ask("Apply this NukeMCP edit?\n" + details))
-        if result:
+        result = review.decide(nuke, nuke.ask("Approve this NukeMCP request?\n" + details), summary["id"])
+        if result and "created" in result:
             nuke.message("Created: " + ", ".join(result["created"]))
     except Exception as error:
         nuke.message("Edit failed: " + str(error) + "\nCheck the graph and undo any partial change.")
@@ -262,20 +263,11 @@ def release_worker():
     workers.difference_update([worker for worker in workers if worker.isFinished()])
 
 
-timer = None
 status = "Bridge starting"
 
 
-def start():
-    global timer, bridge, status
+def start(bridge_status):
+    global status
+    status = bridge_status
     from . import panel
     panel.register()
-    try:
-        bridge = Bridge(*settings())
-    except (ValueError, OSError) as error:
-        status = "Bridge offline: " + str(error)
-        return
-    status = "Bridge listening on 127.0.0.1:" + str(bridge.server_address[1])
-    timer = QtCore.QTimer()
-    timer.timeout.connect(lambda: bridge.dispatch(nuke))
-    timer.start(50)
