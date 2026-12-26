@@ -4,7 +4,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 PLUGIN = ROOT / "plugin"
-MODULES = ("__init__", "ui", "panel", "providers", "bridge", "graph", "account")
+MODULES = ("__init__", "ui", "panel", "providers", "bridge", "graph", "account", "connections")
 
 
 def build():
