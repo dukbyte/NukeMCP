@@ -194,6 +194,9 @@ def authorize(host_id, registration, launch, cancelled, focus=None):
             server.handle_request()
         params = server.result
     client = params.get("client_id", [registration.get("client")])[0]
+    if "3p_login_workspace_scope_denied" in params.get("error", []) + params.get("error_code", []):
+        raise RuntimeError("This registration belongs to another workspace. Select Add account or workspace. "
+                           "If it is still denied, check access with your workspace admin.")
     if ("error" in params or not client or client == "dynamic_agent_client" or
             client != registration.get("client", client) or not params.get("code")):
         raise RuntimeError("ChatGPT did not authorize this app. Check eligibility and consent.")
