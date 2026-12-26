@@ -12,8 +12,10 @@ def _start_nukemcp_dock(directory):
         return
     sys.path.insert(0, directory)
     try:
-        from nukemcp_dock import __version__, ui
-        ui.start()
+        from nukemcp_dock import __version__, bootstrap
+        bridge_status = bootstrap.start(nuke)
+        from nukemcp_dock import ui
+        ui.start(bridge_status)
         nuke._nukemcp_dock_path = directory
         nuke.tprint("NukeMCP " + __version__ + " loaded from " + ui.__file__)
     finally:
