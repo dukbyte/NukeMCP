@@ -4,9 +4,9 @@
 
 NukeMCP aims to let an AI assistant inspect and operate Nuke through a carefully controlled bridge, starting with node-graph workflows and growing toward timeline operations, 3D workflows, and developer tooling for Gizmos and plugins.
 
-## Install the standalone NukeMCP 0.4.0
+## Install the standalone NukeMCP 0.6.0
 
-For an existing 0.3.1 installation, close Nuke and copy the **contents**
+For an existing installation, close Nuke and copy the **contents**
 of the new NukeMCP folder into the old plugin directory. Its existing
 init.py path can stay unchanged. Keep a backup and enable only one copy.
 For a fresh installation follow these steps.
@@ -23,8 +23,7 @@ import nuke
 nuke.pluginAddPath("./NukeMCP")
 ```
 
-4. Restart Nuke. Look for the teal icon in the left Nodes toolbar or
-   **Window > Custom > NukeMCP**. Settings shows **NukeMCP 0.4.0**.
+4. Restart Nuke. Look for the teal icon in the left Nodes toolbar. Settings shows **NukeMCP 0.6.0**.
    To confirm the loaded directory in Nuke's Script Editor, run
    `print(getattr(nuke, "_nukemcp_dock_path", "Plugin loader did not run"))`.
    If the old top-level menu remains, check for another startup entry.
@@ -59,61 +58,86 @@ The new panel still needs real Nuke testing.
 
 See the [Windows acceptance checklist](WINDOWS-TEST.md) for sample edits.
 
-### ChatGPT sign-in on the Nuke workstation
+### In-panel AI on the Nuke workstation
 
-1. Install [Codex CLI](https://developers.openai.com/codex/cli/) on that computer.
-   With Node.js and npm available, run `npm install -g @openai/codex`.
-   Check `codex --version` and restart Nuke so it inherits PATH.
-2. Choose Settings > ChatGPT (Codex) > Connect. Use Browser or Device code.
-   Enter credentials only on OpenAI's sign-in page. Never share login codes.
-   If device login is disabled for your account, use Browser.
-3. Leave Model ID empty for the Codex default. Save and return to Chat.
-   The embedded assistant uses the Codex app server directly. It works with
-   the external MCP bridge offline. It requires a plan with Codex access.
-4. Try "Create a Blur node". A recognized single-operation JSON response
-   shows Review suggested edit. Inspect the proposal before accepting.
-   A prose response will leave the graph unchanged.
-5. In Settings, Refresh usage reads the Codex account and limit windows.
-   Last-request tokens include context. The countdown uses the provider reset
-   timestamp. The plugin cannot infer account-wide ChatGPT token totals,
-   exact tokens left, or when future requests will exhaust a quota.
-   After restarting Nuke use Refresh usage to check an existing sign-in.
+Open Settings from the teal Nodes toolbar icon. Browser handoff is optional.
+No CLI, external MCP server, or NUKEMCP_TOKEN is needed for panel chat.
 
-The plugin uses a separate Codex profile in `~/.nukemcp/codex`.
-Codex manages its credential storage, which can include local auth.json.
-Keep this folder private and use Sign out on shared machines. Never copy
-it into the plugin distribution. ChatGPT login and usage are provided via
-[Codex App Server](https://developers.openai.com/codex/app-server/).
-Claude Code, Gemini CLI and Higgsfield entries open external setup guides.
-Their subscription logins stay with the respective clients.
+- **ChatGPT** opens the system browser for [OpenAI sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+  After consent the browser offers a single-use Return to Nuke button for 90 seconds.
+  NukeMCP asks Windows to activate Nuke. Switch back manually if focus is blocked.
+  Browser authorization is the supported direct login method. Windows uses built-in signature verification.
+  Other platforms need Python cryptography in the embedded environment.
+  [Plan access](https://developers.openai.com/siwc/quickstart) depends on account
+  and app eligibility. This repository has no open-source license or confirmed
+  partner approval. Paid inference is unverified. If refused, the separate
+  OpenAI API entry supports API billing. Last-response tokens come from the
+  Responses API. View limits in ChatGPT Settings. No local reset estimate is shown.
+- **Gemini / browser and Claude / browser** work with your existing web sessions.
+  Choose Use browser handoff, enter a request, then Copy and open. The clipboard
+  receives your prompt, instructions and optional selection. Paste in the browser.
+  Copy the response and select Import reply from clipboard. JSON edits still require
+  review. These options do not authenticate the panel or send requests automatically.
+- **Gemini / Google OAuth** uses an [installed desktop OAuth client](https://ai.google.dev/gemini-api/docs/oauth).
+  Enable the Generative Language API in your Google Cloud project, configure
+  consent and authorized test users, create a Desktop client and download its JSON.
+  Select this private file in Settings and review Google's consent screen.
+  This grants broad cloud-platform access. Use a dedicated, limited project/account.
+  The token is used for Gemini model listing and generation. Cloud billing can apply
+  independently of Google AI Pro. Keep client files outside the plugin directory.
+- **Higgsfield / account** tests dynamic registration and browser sign-in with
+  [Higgsfield MCP](https://higgsfield.ai/creator-hub/help-center/integrations/what-is-higgsfield-mcp).
+  Type tools to refresh the tool list. No tools are invoked. Live registration
+  and compatibility with the account's authorization server are unverified.
+- **OpenCode / Console** requires a Console key and an exact model ID from the
+  [OpenCode catalog](https://opencode.ai/docs/console/models/) supporting the
+  OpenAI-compatible chat/completions endpoint. No OpenCode CLI is required.
+- **Custom Provider** accepts a trusted OpenAI-compatible Chat Completions base
+  URL such as http://127.0.0.1:1234/v1 or a full endpoint, an exact model ID,
+  an optional bearer token and a timeout of 5 to 300 seconds. Use HTTPS outside
+  loopback. URLs and model IDs are saved in preferences, so keep secrets out of
+  both. Use provider selects the destination. The first message tests it and may
+  incur charges. Verify the displayed destination before sending any project data.
+- **Claude API, Gemini API, OpenAI API** accept a session key or the matching
+  ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY environment variable.
+  API usage may incur charges. Leave the optional model ID empty to load
+  available models, or enter an exact ID and click Connect to check that
+  model directly. A model is required when sending chat. The panel supplies
+  the selected ID. Gemini uses the native generateContent endpoint and accepts
+  a bare ID or models/ prefix. GOOGLE_API_KEY is a fallback for GEMINI_API_KEY.
+  Connect activates the selected or default choice. Return to Settings to choose another available chat model.
+  A listed model may have separate access or endpoint restrictions.
+- **Higgsfield API** accepts a key ID and secret joined by a colon and an existing
+  request UUID. Enter additional request UUIDs in the panel for job status.
+  Generation and importing media remain future work.
+- **Ollama and LM Studio** use local servers on ports 11434 and 1234.
+  Enter the local model ID and save.
 
-### In-Nuke chat
+Red errors identify failed steps such as token exchange, model list, model
+check or chat. Yellow warnings flag missing input, cancellation or bridge state.
+If ChatGPT reports invalid_grant, start a fresh browser sign-in. If Gemini
+reports API_KEY_INVALID, check the full key in Google AI Studio. For project
+restrictions see [Google's API key guide](https://ai.google.dev/gemini-api/docs/api-key).
+Share only the step, HTTP status and reason when reporting an issue.
 
-Choose **Settings** from the left toolbar icon or the panel tab.
-Pick a provider and enter its model ID or choose a previously saved ID.
-Save to apply immediately and reset the model conversation. Saved preferences
-override NUKEMCP_PROVIDER and NUKEMCP_MODEL defaults. Outside ChatGPT, a blank model leaves
-local commands available. The checkbox controls selection sharing (off by
-default). Set cloud keys in the environment before starting Nuke.
-The panel stores preferences in per-user Qt settings without API keys.
-Chat works independently of the MCP bridge.
+Provider credentials stay in memory. Reconnect after restarting or token expiry.
+The host UUID and ChatGPT registration identifiers persist in user preferences.
+Disconnect clears the local connection. Manage app access on the provider site.
+The old 0.4 Codex profile is unused. Use only trusted plugins on the workstation.
+Selection sharing sends names and classes of up to 50 selected nodes with the
+recent conversation when enabled. Use a disposable project for testing.
 
-| Provider | Requirements |
-| --- | --- |
-| openai | OPENAI_API_KEY and a Chat Completions compatible model |
-| anthropic | ANTHROPIC_API_KEY and a Claude Messages model |
-| gemini | GEMINI_API_KEY and a compatible Gemini model |
-| ollama | Ollama on 127.0.0.1 port 11434 |
-| lmstudio | LM Studio local server on 127.0.0.1 port 1234 without auth |
+Ask for a chain or enter this command with an existing source node:
 
-API billing is separate from client subscriptions. Keep API keys out
-of scripts and settings files. Nuke plugins can read process environment
-variables. Use trusted plugins only. Free text sends recent conversation
-and, when enabled, up to 50 selected node names and classes to the displayed provider.
-Graph proposals require explicit review. To review a structured edit directly, type
-`/propose {"action":"create","target":"Blur"}` in Chat.
+```text
+/propose {"action":"chain","source":"Constant1","classes":["Grade","Blur","Transform"]}
+```
 
-### Connect an MCP client
+Review before approval. The chain adds up to eight single-input nodes below
+the source in one undo group. It leaves existing downstream connections alone.
+If execution fails midway, inspect the graph and undo partial changes.
+
+### Optional external MCP clients
 
 Configure a stdio server with the absolute path to
 `.venv\Scripts\nukemcp-server.exe` as its command, no arguments.
@@ -329,6 +353,8 @@ The usual user plugin directory is:
 
 ## Roadmap
 
+Checked work denotes implementation. Live provider and Nuke verification is tracked in [WINDOWS-TEST.md](WINDOWS-TEST.md).
+
 ### Phase 1 — Environment discovery
 
 - [x] Cross-platform scanner foundation.
@@ -352,25 +378,29 @@ The usual user plugin directory is:
 - [ ] Read project information and settings.
 - [ ] Inspect selected nodes and node connections.
 - [ ] List nodes and retrieve supported knob values.
-- [ ] Create and configure approved node classes.
-- [ ] Connect and disconnect nodes.
+- [x] Create and configure approved node classes.
+- [x] Connect and disconnect nodes.
 - [ ] Move, label, group, and organize nodes.
 - [ ] Validate graph operations and report results.
-- [ ] Support undo and safe save workflows.
+- [x] Group edits for undo.
+- [ ] Add safe save workflows.
 
 ### Phase 4 — MCP Server
 
-- [ ] Implement MCP tools and resources.
+- [x] Implement four MCP tools.
+- [ ] Implement MCP resources.
 - [x] Connect the MCP server to the local Bridge.
 - [ ] Test tools with MCP Inspector.
-- [ ] Add permission levels and operation approvals.
+- [x] Review individual operations and chains.
+- [ ] Add permission levels.
 - [ ] Connect an MCP-compatible AI client.
 
 ### Phase 5 — Workflow intelligence
 
-- [ ] Convert natural-language requests into explicit operation plans.
-- [ ] Inspect the current graph before proposing changes.
-- [ ] Validate plans before execution.
+- [x] Convert natural-language requests into explicit operation plans.
+- [x] Create reviewed vertical chains from an existing source.
+- [ ] Inspect full graph topology before proposing changes.
+- [x] Validate plans before execution.
 - [ ] Explain changes and return structured execution summaries.
 
 ### Phase 6 — Developer tools and advanced workflows
