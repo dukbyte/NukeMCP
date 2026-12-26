@@ -65,10 +65,10 @@ class EditTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.TestCase):
-    @patch.dict(os.environ, OPENAI_API_KEY="test", ANTHROPIC_API_KEY="test")
+    @patch.dict(os.environ, OPENAI_API_KEY="test", ANTHROPIC_API_KEY="test", GEMINI_API_KEY="test")
     def test_chat(self):
         messages = [dict(role="system", content="Context"), dict(role="user", content="Hi")]
-        for name in ("openai", "anthropic", "ollama", "lmstudio"):
+        for name in ("openai", "anthropic", "gemini", "ollama", "lmstudio"):
             local = name in ("ollama", "lmstudio")
             with patch("nukemcp.providers." + ("HTTPConnection" if local else "HTTPSConnection")) as conn:
                 response = conn.return_value.getresponse.return_value
