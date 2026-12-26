@@ -1,25 +1,36 @@
-# Windows acceptance checklist for NukeMCP 0.4
+# Windows acceptance checklist for NukeMCP 0.6
 
 Use a disposable script, one instance at a time. Repeat in Nuke 15.1v3
 and 17.0v3. Record version, Python version, test result and any Script
 Editor traceback. Remove tokens, keys and project details before sharing.
 
-## ChatGPT on the separate Nuke workstation
+## AI on the separate Nuke workstation
 
-- [ ] Verify codex --version in a new terminal. Restart Nuke.
-- [ ] Connect with Browser, save with a blank model, and ask a Nuke question.
-- [ ] In Settings check the last request token count and Refresh usage.
-- [ ] Ask for a Blur node. Reject the first suggested edit and verify no change.
-- [ ] Ask again, approve, then undo. Enable selection sharing only for test data.
-- [ ] Restart Nuke, refresh account status and sign out.
-- [ ] If your account supports it, reconnect using Device code.
-- [ ] Confirm external guides never replace the active chat provider.
-- [ ] Omit codes, login URLs, tokens and account details from screenshots.
+- [ ] Start Nuke without installing any provider CLI. Open Settings from the left toolbar.
+- [ ] Confirm account choices come first and Custom Provider is last.
+- [ ] Click Return to Nuke on the browser callback page and verify Nuke activates or flashes.
+- [ ] Test Gemini and Claude browser handoff using non-sensitive text. Check Import reply.
+- [ ] If a desktop Google OAuth client is available, verify model selection and one reply.
+- [ ] Test Higgsfield account login and tool listing. No job should start.
+- [ ] Test OpenCode with an OpenAI-compatible model and a dedicated key.
+- [ ] Try Custom Provider with a trusted local server. Check URL, model and timeout.
+- [ ] Confirm remote plain HTTP URLs are rejected and keys disappear on restart.
+- [ ] Verify ChatGPT opens the browser with no manual model field. If invalid_grant appears, retry once.
+- [ ] Verify missing credentials give a yellow warning and a rejected request gives a red error.
+- [ ] For Gemini, Claude and OpenAI APIs try discovery with blank ID, then check a specific ID.
+- [ ] Send a follow-up to Gemini and verify it retains conversational context.
+- [ ] Cancel once. Retry and authorize. Record any visible errors without secrets.
+- [ ] Send a question and verify last-response tokens and the ChatGPT usage link.
+- [ ] Test an incorrect API key and verify an inline error. Test authorized API providers.
+- [ ] Check model selection after connecting. Disconnect, restart and verify no stored key.
+- [ ] For Higgsfield check an existing request ID without generating new media.
+- [ ] Ask for a Grade and Blur below Constant1. Reject first, then approve and undo.
+- [ ] Never share login URLs, keys, access tokens or private project names.
 
 ## Startup
 
-- [ ] Install the standalone ZIP per README. Confirm Window > Custom > NukeMCP
-      opens the same dock as the Nodes toolbar and Settings shows NukeMCP 0.4.0.
+- [ ] Install the standalone ZIP per README. Check that Window > Custom has no added
+      NukeMCP command and Settings shows NukeMCP 0.6.0.
       Skip the temporary NUKE_PATH step when using the ZIP.
 
 - [ ] Follow the README PowerShell launch. Confirm the scanner lists both
@@ -28,7 +39,7 @@ Editor traceback. Remove tokens, keys and project details before sharing.
       in the left Nodes toolbar. Verify the former top-level menu is gone.
 - [ ] Choose Chat. Check docking next to Properties. Choose Settings from
       the toolbar. Verify the existing panel switches tabs without duplicates.
-- [ ] Enter a provider and model ID. Save, close and reopen the panel.
+- [ ] Choose a local provider and enter a model ID. Save, close and reopen the panel.
       Verify the model is retained across a Nuke restart.
 - [ ] Switch providers. Check separate model lists, key availability and
       selection sharing. Clear the model ID and save for commands only.
@@ -39,7 +50,7 @@ Editor traceback. Remove tokens, keys and project details before sharing.
 - [ ] Open NukeMCP > Chat. Check /status against the actual version.
 - [ ] Create Read1 or Constant1 and select it. Compare /nodes and /selection.
 - [ ] Check /clear, closing and reopening chat, and typing a message without a model.
-- [ ] With NUKEMCP_TOKEN unset, restart. Verify the offline warning and local commands.
+- [ ] With NUKEMCP_TOKEN unset, restart. Verify the neutral external-client status and local commands.
 - [ ] Restore the token and restart. Verify the listening address is 127.0.0.1.
 - [ ] If using permanent loading, verify a terminal-mode launch has no chat or listener.
 
@@ -60,10 +71,11 @@ Use the actual node names if Nuke chooses different ones.
 /propose {"action":"move","target":"Blur1","x":200,"y":300}
 /propose {"action":"connect","target":"Blur1","index":0,"source":"Constant1"}
 /propose {"action":"disconnect","target":"Blur1","index":0}
+/propose {"action":"chain","source":"Constant1","classes":["Grade","Blur"]}
 /propose {"action":"create","target":"Write"}
 ```
 
-## MCP and chat
+## Optional external MCP and chat
 
 - [ ] In Codex or Claude Code list tools and confirm four Nuke tools appear.
 - [ ] Ask for selected node names and compare with /selection.
