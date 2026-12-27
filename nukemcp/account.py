@@ -19,10 +19,12 @@ RESOURCE = "https://api.openai.com/v1"
 SCOPE = "chatgpt.tokens.use.direct"
 
 
-def request(host, path, token=None, form=None, payload=None):
+def request(host, path, token=None, form=None, payload=None, delta=None):
     conn = HTTPSConnection(host, timeout=90)
     headers = {}
     body = None
+    if hasattr(token, "current"):
+        token = token.current()
     if token:
         headers["Authorization"] = "Bearer " + token
     if form:
@@ -46,6 +48,8 @@ def request(host, path, token=None, form=None, payload=None):
                 if data == b"[DONE]":
                     break
                 event = json.loads(data)
+                if delta and event["type"] == "response.output_text.delta":
+                    delta(event["delta"])
                 if event["type"] == "response.completed":
                     return event["response"]
                 if event["type"] in ("response.failed", "response.incomplete", "error"):
@@ -98,7 +102,10 @@ def identity(token, client, nonce):
     key = next(k for k in keys if k.get("kid") == header["kid"] and k["kty"] == "RSA")
     verify_rsa(key, (head + "." + body).encode(), decode(sig))
     claims = json.loads(decode(body))
-    if (claims["iss"] != "https://" + AUTH or claims["aud"] != client or
+    audience = claims["aud"]
+    audience = audience if isinstance(audience, list) else [audience]
+    if (claims["iss"] != "https://" + AUTH or client not in audience or
+            claims.get("azp", client) != client or (len(audience) > 1 and "azp" not in claims) or
             claims["exp"] <= time.time() or claims["nonce"] != nonce or not claims["sub"]):
         raise RuntimeError("OpenAI identity did not match this login.")
     return claims["sub"]
@@ -147,7 +154,12 @@ class Callback(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        params = parse_qs(url.query)
+        params = parse_qs(url.query, keep_blank_values=True)
+        if (self.headers.get_all("Host") != ["127.0.0.1:%d" % self.server.server_port]
+                or url.netloc or url.scheme or url.fragment or any(len(v) != 1 for v in params.values())
+                or ("code" in params and (not params["code"][0] or "error" in params))):
+            self.send_error(400)
+            return
         if url.path != "/auth/callback" or params.get("state") != [self.server.state]:
             self.send_error(400)
             return
@@ -213,7 +225,13 @@ def authorize(host_id, registration, launch, cancelled, focus=None):
         raise RuntimeError("ChatGPT returned a different account. Sign in with the original account.")
     if SCOPE not in data.get("scope", "").split():
         raise RuntimeError("ChatGPT sign-in succeeded but plan usage permission was not granted.")
-    return dict(client=client, subject=subject), data["access_token"]
+    from .session import Grant
+
+    def renew(value):
+        return request(AUTH, "/api/accounts/oauth/token", form=dict(
+            grant_type="refresh_token", client_id=client, resource=RESOURCE, refresh_token=value))
+
+    return dict(client=client, subject=subject), Grant(data, renew)
 
 
 def catalog(token):
@@ -222,8 +240,8 @@ def catalog(token):
             if m.get("visibility") == "list"]
 
 
-def answer(token, model, messages):
-    result = request("api.openai.com", "/v1/responses", token, payload=dict(
+def answer(token, model, messages, delta=None):
+    result = request("api.openai.com", "/v1/responses", token, delta=delta, payload=dict(
         model=model, stream=True, store=False, instructions=messages[0]["content"], input=messages[1:]))
     text = "\n".join(c["text"] for item in result["output"] for c in item.get("content", [])
                      if c["type"] == "output_text")
