@@ -4,20 +4,118 @@ from pathlib import Path
 import re
 from typing import NamedTuple
 
-from .graph import RANGES, validate_value
+from .graph import CREATABLE, RANGES, validate_value
 
 
-def instructions(selection, version, gizmo="", mode="Auto"):
+def instructions(selection, version, gizmo="", mode="Auto", request=""):
     prompt = json.loads(Path(__file__).with_name("agent_prompt.json").read_text(encoding="utf-8"))
+    prompt["standalone_node_types"] = list(CREATABLE)
     prompt["context"] = dict(selection=selection, nuke_version=version, current_gizmo=gizmo)
     prompt["requested_output"] = {
-        "Auto": "Infer intent from the user's request.",
+        "Auto": "For requests to create or edit nodes, return only the JSON plan. No tutorials, code blocks or how-to steps. For questions, answer in text.",
         "Explain": "Answer in plain text only. Do not propose a change.",
         "Nodes": "Propose a graph operation.",
         "Gizmo": "Generate a gizmo recipe.",
         "Plugin": "Generate a plugin recipe.",
     }[mode]
+    if mode in ("Auto", "Nodes") and wants_creation(request):
+        prompt["requested_output"] = (
+            "The artist requested a build. Return one JSON action object matching the examples. "
+            "NukeMCP runs the validated action in Nuke. Do not describe manual steps or call other tools. "
+            "If missing input or unsupported, ask one short question or state the exact limitation.")
     return json.dumps(prompt, ensure_ascii=False)
+
+
+# Only full, explicit commands typed into the composer qualify for local execution.
+# Model replies, clipboard imports and saved conversations never enter this parser.
+_NODE_TYPES = {kind.lower(): kind for kind in CREATABLE}
+_NODE_TYPES.update({"merge": "Merge2", "shuffle": "Shuffle2", "color correct": "ColorCorrect",
+                    "no op": "NoOp", "no-op": "NoOp"})
+_PREFIX = r"(?:(?:can|could|would) you |i (?:want|need) you to )?(?:please )?(?:now )?"
+_CREATE = _PREFIX + r"(?:create|make|add|insert|build) (?:(?:me|for me) )?(.+)"
+_NAME = r"[A-Za-z_][A-Za-z_0-9]*"
+_SETTING = r"(size|gamma|rotate|rotation)(?: (?:of|to)|\s*[:=])? (-?(?:\d+(?:\.\d+)?|\.\d+))"
+
+
+def _knob(name):
+    return "rotate" if name.lower() == "rotation" else name.lower()
+
+
+def _create(part):
+    match = re.fullmatch(
+        r"(?:(?:a|an|one|new|another) )*(?P<kind>" + "|".join(map(re.escape, _NODE_TYPES)) + r")(?: nodes?)?"
+        r"(?:(?: with| and set| set)? (?:the |its |a )?" + _SETTING + r")?", part, re.I)
+    if match:
+        kind, setting, value = match.groups()
+        target = _NODE_TYPES[kind.lower()]
+        plan = dict(action="create", target=target)
+        if setting:
+            plan["knobs"] = {_knob(setting): float(value)}
+        return plan
+
+
+def wants_creation(text):
+    """Recognize an imperative for provider guidance, never for parsing a model reply."""
+    return bool(re.fullmatch(_CREATE, " ".join(text.split()), re.I))
+
+
+def local_plan(text, previous=None, selected=None):
+    """Match complete commands or defer the entire request to the provider."""
+    text = " ".join(text.split()).rstrip(".!?")
+    text = re.sub(r" (?:please|for me|in nuke)$", "", text, flags=re.I)
+    create = re.fullmatch(_CREATE, text, re.I)
+    if create:
+        body = create[1]
+        after = re.fullmatch(r"(.+?) (?:after|and connect it to) ((?:the )?selected node|" + _NAME + r")", body, re.I)
+        if after:
+            body = after[1]
+        parts = re.split(r"\s*,\s*(?:and )?|\s+and\s+(?!set )", body, flags=re.I)
+        edits = []
+        for part in parts:
+            count = re.fullmatch(r"([0-9]{1,2}) (.+)", part)
+            edit = _create(count[2] if count else part)
+            if not edit:
+                return None
+            amount = int(count[1]) if count else 1
+            if amount < 1 or len(edits) + amount > 16:
+                raise ValueError("Request 1 to 16 nodes at a time.")
+            edits.extend([edit] * amount)
+        if after:
+            if after[2].lower() in ("selected", "selection", "selected node", "the selected node"):
+                source = selected() if selected else None
+                if not source:
+                    raise ValueError("Select one root node as the input.")
+            elif after[2].lower() in ("it", "that"):
+                if not previous:
+                    raise ValueError("Which input node? Try: Add a Grade after Read1.")
+                source = previous
+            else:
+                source = after[2]
+            chain = dict(action="chain", source=source, classes=[edit["target"] for edit in edits])
+            if any("knobs" in edit for edit in edits):
+                chain["settings"] = [edit.get("knobs", {}) for edit in edits]
+            return chain
+        return edits[0] if len(edits) == 1 else dict(action="batch", edits=edits)
+
+    connect = re.fullmatch(_PREFIX + r"connect (" + _NAME + r") to (" + _NAME +
+                           r")(?: input ([01]))?(?: and (?:set|change) (?:its |the )?" + _SETTING + r")?", text, re.I)
+    if connect:
+        source, target, index, setting, value = connect.groups()
+        wire = dict(action="connect", source=source, target=target, index=int(index or 0))
+        if not setting:
+            return wire
+        change = dict(action="set", target=target, knob=_knob(setting), value=float(value))
+        return dict(action="batch", edits=[wire, change])
+
+    change = re.fullmatch(_PREFIX + r"(?:set|change) (" + _NAME + r")[. ]" + _SETTING, text, re.I)
+    if change:
+        name, knob, value = change.groups()
+        if name.lower() in ("it", "its", "the"):
+            name = previous
+        if not name:
+            raise ValueError("Which node should change? Try: Set Blur1 size to 12.")
+        return dict(action="set", target=name, knob=_knob(knob), value=float(value))
+    return None
 
 
 class Artifact(NamedTuple):
