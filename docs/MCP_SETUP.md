@@ -16,6 +16,31 @@ Do not set a token in an agent prompt or paste it into a config example.
 
 See [OpenCode v2](OPENCODE_SETUP.md) for global and project JSONC configuration.
 
+## Roto outlines
+
+Update **both** the server and plugin, restart Nuke and restart the MCP client. Use a disposable comp and a root-level image source. The following checks work with any client that exposes local review tools.
+
+1. Ask for `roto_get_capabilities` with `{"source":"Read1"}`. Check the image size and current frame. Detection looks at registered OFX identifiers, loaded node classes and known Mocha Pro menu scripts. It never launches a plugin during discovery. A matching class does not verify licensing. An unrecognized build may require native Roto.
+2. Describe the subject and provide a usable reference or ordered points. Coordinates are full image pixels measured from the lower left. A zoomed or cropped Viewer screenshot needs mapping to the source first. Image capture has separate permissions.
+3. Request `roto_create` using the reported frame and source. For example, on frame 1001 of a 1920 by 1080 plate use
+
+```json
+{
+  "source": "Read1",
+  "frame": 1001,
+  "name": "Sign",
+  "backend": "auto",
+  "points": [[200, 250], [640, 250], [630, 490], [210, 480]],
+  "snap": "off"
+}
+```
+
+4. Open **Review > Review next edit**. Inspect the vertex list under Details. Roto always requires confirmation. Changing the current frame while waiting invalidates the proposal. Poll `nuke_review_status` with the receipt ID.
+5. With `auto`, a recognized Mocha Pro OFX class takes priority. Check the new node's input. Accept the optional clipboard prompt and launch Mocha Pro from that node. Match the source frame visually since Mocha uses clip-relative frame indices. In **View > Python Script Editor**, inspect the script, run it once, verify the new Bezier layer, then save and close Mocha. This uses the [Boris FX Python API](https://borisfx.com/documentation/mocha/2026.5.0/python-guide/). The receipt says `shape_created: false` because NukeMCP cannot verify edits inside Mocha. If the editor or license is unavailable, undo the setup and retry with `backend: "nuke"`.
+6. Without a recognized plugin, or with `backend: "nuke"`, check the named closed shape in the new Roto node. Move its points and inspect the matte. One Undo immediately after creation should remove the new node. An explicit `backend: "mocha"` fails if the class is missing.
+
+Use 3 to 128 distinct vertices in order. Leave the last edge to NukeMCP. For optional local refinement choose `red`, `green`, `blue` or `alpha` for `snap`. Each vertex searches up to four pixels across the outline for contrast. Flat areas keep the guide position. Sampled values and adjusted coordinates stay local. Check nearby high-contrast details for unwanted shifts. The result is a static starting shape with no automatic tracking or frame range restriction.
+
 ## Repeat for each client
 
 1. Close the client. Choose Add an agent, then More options > View config. See Show advanced for details. Detection uses PATH or known Desktop locations.
