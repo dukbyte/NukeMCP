@@ -4,7 +4,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 PLUGIN = ROOT / "plugin"
-MODULES = ("__init__", "ui", "panel", "providers", "bridge", "bootstrap", "operations", "capture", "graph", "account", "connections", "antigravity", "codex_agent")
+MODULES = ("__init__", "ui", "panel", "providers", "bridge", "vault", "session", "history", "workspace", "setup_panel", "bootstrap", "operations", "capture", "graph", "account", "connections", "antigravity", "codex_agent")
 
 
 def build():
@@ -19,6 +19,13 @@ def build():
     with ZipFile(ROOT / "NukeMCP.zip", "w", ZIP_DEFLATED) as archive:
         for path in files:
             archive.write(path, "NukeMCP/" + path.relative_to(PLUGIN).as_posix())
+
+
+    sources = [ROOT / name for name in ("Test-NukeMCP.ps1", "README.md", "WINDOWS-TEST.md", "pyproject.toml")]
+    sources += list((ROOT / "nukemcp").rglob("*.py")) + list((ROOT / "docs").glob("*.md"))
+    with ZipFile(ROOT / "NukeMCP-Windows-Test.zip", "w", ZIP_DEFLATED) as archive:
+        for path in sorted(files + sources):
+            archive.write(path, path.relative_to(ROOT).as_posix())
 
 
 if __name__ == "__main__":
