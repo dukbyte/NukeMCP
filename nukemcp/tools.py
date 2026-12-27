@@ -61,6 +61,27 @@ read("viewer_get_info", "viewer", "Inspect active viewer and input metadata with
 read("nuke_get_errors", "errors", "List nodes reporting errors. Does not force renders.")
 read("nuke_get_logs", "logs", "Recent bridge events only. No application or filesystem log access.")
 read("nuke_review_status", "receipt", "Get review state or approved result by private receipt ID.", "id")
+read("roto_get_capabilities", "roto_capabilities", "Before rotoscoping, check Mocha Pro OFX, source size and current frame.", "source")
+
+Pixel = Annotated[float, Field(ge=0)]
+Vertex = Annotated[list[Pixel], Field(min_length=2, max_length=2)]
+
+
+class RotoPlan(Arguments):
+    source: Name
+    frame: int
+    points: Annotated[list[Vertex], Field(min_length=3, max_length=128,
+        description="Ordered [x,y] outline in source pixels from bottom left. Do not repeat the first vertex.")]
+    name: Annotated[Name, Field(max_length=64)] = "Mask"
+    backend: Literal["auto", "mocha", "nuke"] = "auto"
+    snap: Literal["off", "red", "green", "blue", "alpha"] = Field(default="off",
+        description="Optional channel for local contrast snapping within four pixels of each vertex.")
+
+
+TOOLS["roto_create"] = Tool(
+    "roto", "Review one contour on the current frame. Auto prefers a connected Mocha Pro node with a "
+    "manual Script Editor step. Native Nuke draws an editable shape directly. Check shape_created after approval.",
+    RotoPlan, "review")
 
 for alias, name in [("nuke_status", "nuke_get_status"), ("nuke_nodes", "node_list"),
                     ("nuke_selection", "node_get_selected")]:
@@ -68,7 +89,7 @@ for alias, name in [("nuke_status", "nuke_get_status"), ("nuke_nodes", "node_lis
 
 for name, action, description in [
     ("project_save", "save", "Back up and overwrite the existing named .nk script."),
-    ("node_create", "create", "Create one disconnected node. target is the class."),
+    ("node_create", "create", "Create one disconnected node. target is the class. For actual masks use roto_create."),
     ("node_set_knobs", "set", "Change one static knob: Blur size 0..500, Grade gamma 0.01..10 or Transform rotate -360..360."),
     ("node_connect", "connect", "Connect source to target input 0, or 1 for Merge2. May replace a wire."),
     ("node_disconnect", "disconnect", "Disconnect input 0 or Merge2 input 1."),
