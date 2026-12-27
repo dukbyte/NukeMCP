@@ -66,6 +66,54 @@ class DockTests(unittest.TestCase):
                 self.assertTrue(controls.advanced.isHidden())
                 self.assertTrue(all(card.isHidden() for card in controls.panels.values()))
                 controls.select_agent("codex", True)
+                heading = controls.findChild(QtWidgets.QLabel, "agent_codex")
+                self.assertEqual(heading.text(), "Codex Desktop / CLI")
+                self.assertTrue(heading.wordWrap())
+                self.assertTrue(dock.tabs.tabBar().isHidden())
+                self.assertEqual(dock.nav_buttons[3].text(), "MCP")
+                host.ask.return_value = True
+                dock.workspace_ui.auto.click()
+                self.assertTrue(panel.ui.review.auto_accept)
+                self.assertFalse(dock.auto_banner.isHidden())
+                dock.chat.show_reply('{"action":"create","target":"Blur"}')
+                host.nodes.Blur.assert_not_called()
+                dock.chat.show_reply('{"action":"create","target":"Blur"}', fresh=True)
+                host.nodes.Blur.assert_called_once()
+                dock.auto_banner.click()
+                self.assertFalse(panel.ui.review.auto_accept)
+                host.reset_mock()
+                # Auto should work through the real composer even without an AI session.
+                dock.chat.model = None
+                blur = host.nodes.Blur.return_value
+                blur.fullName.return_value = "Blur7"
+                blur.Class.return_value = "Blur"
+                blur["size"].isAnimated.return_value = False
+                blur["size"].hasExpression.return_value = False
+                host.toNode.return_value = blur
+                dock.chat.entry.setText("Create a Blur node with size 12")
+                dock.chat.send.click()
+                host.nodes.Blur.assert_called_once_with(inputs=[])
+                host.ask.assert_not_called()
+                blur["size"].setValue.assert_called_once_with(12)
+                self.assertIn("Created Blur7", dock.chat.log.toPlainText())
+                dock.chat.submit("Set its size to 20")
+                host.ask.assert_called_once()
+                blur["size"].setValue.assert_called_with(20)
+                dock.chat.mode.setCurrentText("Explain")
+                dock.chat.submit("Create a Blur")
+                host.nodes.Blur.assert_called_once()
+                dock.chat.mode.setCurrentText("Auto")
+                host.selectedNodes.return_value = [blur]
+                host.nodes.Grade.return_value.fullName.return_value = "Grade1"
+                dock.chat.submit("Add a Grade with gamma 1.2 after the selected node")
+                host.nodes.Grade.assert_called_once_with(inputs=[blur])
+                host.nodes.Grade.return_value["gamma"].setValue.assert_called_once_with(1.2)
+                host.ask.assert_called_once()
+                dock.chat.submit("Create a Blur with size 999")
+                host.nodes.Blur.assert_called_once()
+                self.assertIn("Unsupported knob", dock.chat.notice.text())
+                dock.chat.submit("/clear")
+                host.reset_mock()
                 controls.select_agent("antigravity", True)
                 self.assertEqual(controls.chosen, ["codex", "antigravity"])
                 controls.select_agent("antigravity", False)
