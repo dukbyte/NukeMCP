@@ -46,4 +46,4 @@ if __name__ == "__main__":
     update(root / "plugin", args.plugin)
     subprocess.run([str(args.server.resolve()), "-m", "pip", "install", "--no-deps", "--force-reinstall", "."],
                    cwd=root, check=True)
-    print("Restart Nuke and Codex. Look for Artist tools r3 in the MCP tab.")
+    print("Restart Nuke and Codex. Look for Auto create r5 in Settings.")
