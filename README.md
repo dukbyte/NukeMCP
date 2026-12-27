@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/nukemcp.svg" width="128" height="128" alt="NukeMCP plugin icon">
+</p>
+
 # NukeMCP
 
 NukeMCP connects AI assistants to the composition you have open in Foundry Nuke, NukeX or Nuke Studio. Ask an assistant to inspect your node graph, create a grading chain, or turn a useful setup into a reusable tool.
@@ -27,7 +31,7 @@ import nuke
 nuke.pluginAddPath("./NukeMCP")
 ```
 
-5. Restart Nuke. Look for **NukeMCP** in the left Nodes toolbar. Open Settings and scroll to the bottom to check **Auto create r5**.
+5. Restart Nuke. Look for **NukeMCP** in the left Nodes toolbar. Open Settings and scroll to the bottom to check **Roto tools r6**.
 
 Already installed in the default folder? Repeat steps 1 to 3 and restart. If your studio manages startup scripts or uses a custom path, check with your pipeline team before installing a second copy.
 
@@ -54,6 +58,16 @@ Then try a change.
 In Nuke open **Review**, click **Review next edit**, and check the proposed change. Reject it or approve it once. Ask the assistant to list the nodes again.
 
 **Start Server** runs a separate check inside the panel. Your AI apps start their own servers. You can leave the panel check stopped. **Hide this agent** only hides a card. To disconnect an app, close it and use **More options > Remove config**.
+
+## Rotoscope an outline with MCP
+
+Select a source node in Nuke and ask your external assistant to check for Mocha Pro. Try a small test on a plate at least 400 pixels wide and tall.
+
+> Use NukeMCP to roto the selected image on the current frame. Check Mocha Pro first. Draw a mask named Sign through (100,100), (400,100), (400,300), (100,300) in image pixels. Use native Roto if Mocha is unavailable.
+
+Open **Review > Review next edit**. Check the method, frame and points. With a recognized Mocha Pro plugin, approve the node and copy the prepared contour. Launch Mocha, select the matching frame, paste into **View > Python Script Editor**, review, run and save. With native Nuke, approval draws the editable shape directly.
+
+For an irregular outline, give the assistant guide points and ask it to snap to a nearby edge on a specific channel. This creates an initial outline. It doesn't automatically segment an object or track motion. [See roto options and limits](docs/MCP_SETUP.md#roto-outlines).
 
 ## Change several things at once
 
@@ -93,6 +107,8 @@ These tools support short chains of Grade, Blur, Transform and NoOp nodes. The a
 - [Architecture](docs/ARCHITECTURE.md) and [remaining work](docs/ROADMAP.md)
 
 ## Builds
+
+Tagged releases include both ZIPs on [GitHub Releases](https://github.com/dukbyte/NukeMCP/releases). If you don't see a release yet, use the latest successful build below. Maintainers can [publish a version tag](docs/DEVELOPMENT.md#automation).
 
 On GitHub, open **Actions > Build NukeMCP**, select a successful run and download **NukeMCP-packages**. Extract that download to get both ZIPs. A GitHub account may be required. To build locally run `python build_plugin.py` in a repository checkout.
 
