@@ -38,13 +38,14 @@ class DockTests(unittest.TestCase):
             prefs = QtCore.QSettings(directory + "/prefs.ini", QtCore.QSettings.IniFormat)
             self.assertFalse(QtGui.QImage("plugin/NukeMCP.png").isNull())
             panel.nuke.toolbar.assert_called_once_with("Nodes")
-            panel.show(1)
+            panel.show(3)
             panel.wrapper.addToPane.assert_called_once_with(panel.nuke.getPaneFor.return_value)
             with patch.object(QtCore, "QSettings", return_value=prefs):
                 stack = QtWidgets.QStackedWidget()
                 dock = panel.Assistant()
+                dock.workspace_ui.store.path = Path(directory) / "nukemcp-panel-test.sqlite3"
                 stack.addWidget(dock)
-                self.assertEqual(dock.tabs.currentIndex(), 1)
+                self.assertEqual(dock.tabs.currentIndex(), 3)
                 options = [dock.provider.itemData(i) for i in range(dock.provider.count())]
                 self.assertEqual(options[0], "chatgpt")
                 self.assertEqual(options[-1], "custom")
@@ -80,6 +81,8 @@ class DockTests(unittest.TestCase):
                     self.assertNotIn("secret", Path(prefs.fileName()).read_text())
                 dock.disconnect_button.click()
                 self.assertFalse(dock.chat.key)
+                self.assertFalse(dock.chat.model)
+                self.assertEqual([dock.tabs.tabText(i) for i in range(4)], ["Chat", "History", "Review", "Settings"])
                 self.assertNotIn("gemini_web", options)
                 dock.provider.setCurrentIndex(options.index("antigravity"))
                 with patch.object(panel.ui.antigravity.Editor, "run", return_value=""):
@@ -126,8 +129,8 @@ class DockTests(unittest.TestCase):
                 dock.chat.review_button.click()
                 host.ask.assert_called_once()
                 host.nodes.Blur.assert_not_called()
-                panel.show(1)
-                self.assertEqual(dock.tabs.currentIndex(), 1)
+                panel.show(3)
+                self.assertEqual(dock.tabs.currentIndex(), 3)
                 panel.show(0)
                 self.assertEqual(dock.tabs.currentIndex(), 0)
                 panel.wrapper.addToPane.assert_called_once()
