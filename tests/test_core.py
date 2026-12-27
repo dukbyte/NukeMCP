@@ -3,7 +3,7 @@ import os
 import socket
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from nukemcp.bridge import Bridge
 from nukemcp.graph import review
@@ -28,6 +28,8 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
                                ("node_create", dict(target="Blur", extra="code")),
                                ("nuke_propose_edit", dict(plan={"action":"delete","target":"Blur1"})),
                                ("node_set_label", dict(target="Blur1", label="[python x]")),
+                               ("graph_apply_edits", {"edits": [{"action": "delete", "target": "Blur1"}]}),
+                               ("graph_apply_edits", {"edits": []}),
                                ("project_save", {}), ("node_delete", dict(target="Blur1"))]:
                 self.assertTrue((await server.call_tool(name, args)).isError)
         with patch.dict(os.environ, NUKEMCP_PERMISSION="read"):
@@ -68,6 +70,26 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
                 for uid in ids:
                     receipt = await client.call_tool("nuke_review_status", {"id":uid})
                     self.assertEqual(receipt.structuredContent["state"], "rejected")
+                with patch.object(review, "auto_accept", True):
+                    source, blur = MagicMock(), MagicMock()
+                    source.fullName.return_value = "Read1"
+                    blur.fullName.return_value = "Blur1"
+                    blur.Class.return_value = "Blur"
+                    blur["size"].isAnimated.return_value = False
+                    blur["size"].hasExpression.return_value = False
+                    host.toNode = {"Read1": source, "Blur1": blur}.get
+                    host.Undo = MagicMock()
+                    connect = dict(source="Read1", target="Blur1", index=0)
+                    change = dict(target="Blur1", knob="size", value=12)
+                    for name, args in (("node_connect", connect), ("node_set_knobs", change)):
+                        reply = await client.call_tool(name, args)
+                        self.assertEqual(reply.structuredContent["state"], "applied")
+                    blur.setInput.assert_called_once_with(0, source)
+                    blur["size"].setValue.assert_called_once_with(12)
+                    reply = await client.call_tool("graph_apply_edits", {"edits": [
+                        dict(connect, action="connect"), dict(change, action="set", value=20)]})
+                    self.assertEqual(reply.structuredContent["result"], {"applied": 2})
+                    blur["size"].setValue.assert_called_with(20)
                 await asyncio.to_thread(bridge.close)
                 self.assertTrue((await client.call_tool("nuke_get_status", {})).isError)
                 bridge = Bridge(address, token)
