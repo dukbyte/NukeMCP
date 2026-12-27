@@ -1,4 +1,4 @@
-"""Nuke pane and session-only provider connections."""
+"""Nuke pane and optional provider connections."""
 import __main__
 import json
 import os
@@ -8,7 +8,10 @@ import nuke
 from nukescripts import panels
 
 from . import __version__, ui, connections
-from .providers import KEYS
+from .providers import KEYS, methods
+from .vault import credential
+from .workspace import Workspace
+from .setup_panel import Integrations
 from .ui import QtCore, QtWidgets
 try:
     from PySide6 import QtGui
@@ -18,15 +21,15 @@ except ImportError:
 PANEL_ID = "com.nukemcp.Assistant"
 WIDGET = "NukeMCPAssistant"
 WEB = {"claude_web": "https://claude.ai/new"}
-BROWSER = ("chatgpt", "google", "higgs_mcp", "codex", "antigravity")
-COMPATIBLE = ("custom", "opencode")
+BROWSER = methods("oauth", "agent")
+COMPATIBLE = methods("compatible")
 PROVIDERS = {"chatgpt": "ChatGPT", "codex": "ChatGPT / Codex (Business)",
              "antigravity": "Gemini / Antigravity", "claude_web": "Claude / browser",
              "google": "Gemini / Google OAuth", "higgs_mcp": "Higgsfield / account",
              "ollama": "Ollama", "lmstudio": "LM Studio", "opencode": "OpenCode / Console",
              "openai": "OpenAI API", "anthropic": "Claude API", "gemini": "Gemini API",
              "higgsfield": "Higgsfield API / job status", "custom": "Custom Provider"}
-LOCAL = ("ollama", "lmstudio")
+LOCAL = methods("local")
 requested_tab = 0
 
 
@@ -41,12 +44,16 @@ class Assistant(QtWidgets.QWidget):
         layout.addWidget(self.tabs)
         self.chat = ui.Chat()
         self.tabs.addTab(self.chat, "Chat")
+        self.workspace_ui = Workspace(self, PROVIDERS)
         page = QtWidgets.QWidget()
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(page)
         self.tabs.addTab(scroll, "Settings")
         form = QtWidgets.QVBoxLayout(page)
+        self.integrations = Integrations(self.prefs)
+        form.addWidget(self.integrations)
+        form.addWidget(QtWidgets.QLabel("Optional AI chat"))
         self.provider = QtWidgets.QComboBox()
         for key, label in PROVIDERS.items():
             self.provider.addItem(label, key)
@@ -57,6 +64,7 @@ class Assistant(QtWidgets.QWidget):
         self.codex_method.addItem("Sign in with device code", "chatgptDeviceCode")
         self.hint = QtWidgets.QLabel()
         self.hint.setWordWrap(True)
+        self.persist = QtWidgets.QCheckBox("Use OS vault (leave key blank to reconnect)")
         self.secret = QtWidgets.QLineEdit()
         self.secret.setEchoMode(QtWidgets.QLineEdit.Password)
         self.api_model = QtWidgets.QLineEdit()
@@ -94,7 +102,7 @@ class Assistant(QtWidgets.QWidget):
             bridge.display("External MCP clients disabled. In-panel chat works independently.")
         else:
             bridge.display(ui.status, "Warning" if ui.status.startswith("Bridge offline") else "")
-        for control in (self.provider, self.hint, self.workspace, self.codex_method, self.url, self.api_model, self.secret, self.timeout, self.request_id, self.connect_button,
+        for control in (self.provider, self.hint, self.workspace, self.codex_method, self.url, self.api_model, self.secret, self.persist, self.timeout, self.request_id, self.connect_button,
                         self.result, self.disconnect_button, self.usage, self.usage_link,
                         self.model_label, self.model, self.cloud, self.share, self.save,
                         QtWidgets.QLabel("NukeMCP " + __version__), bridge):
@@ -156,6 +164,8 @@ class Assistant(QtWidgets.QWidget):
         self.api_model.setVisible((key in KEYS and not media) or key in COMPATIBLE)
         self.api_model.setPlaceholderText("Required model ID" if key in COMPATIBLE else "Optional model ID (blank to discover)")
         self.api_model.setText(self.prefs.value(key + "/manual", ""))
+        self.persist.setVisible(key in KEYS)
+        self.persist.setChecked(self.prefs.value(key + "/vault", False, type=bool))
         self.secret.setVisible(key in KEYS or key in COMPATIBLE)
         self.secret.setPlaceholderText("Key ID:secret" if media else "Optional bearer key" if key == "custom" else "API key for this session")
         self.request_id.setVisible(media)
@@ -167,14 +177,14 @@ class Assistant(QtWidgets.QWidget):
             self.connect_button.setText("Choose OAuth JSON and sign in")
         if key in COMPATIBLE:
             self.connect_button.setText("Use provider")
-        self.disconnect_button.setVisible(linked)
+        self.disconnect_button.setVisible(linked or (key in KEYS and self.persist.isChecked()))
         self.usage.setVisible(key in ("chatgpt", "codex"))
         self.usage_link.setVisible(key == "chatgpt")
         self.model_label.setVisible(local)
         self.model.setVisible(local)
         self.share.setVisible(not media and key != "higgs_mcp")
         self.cloud.setVisible(linked and not media and key not in WEB and key != "higgs_mcp")
-        self.result.display("Connected" if linked else "")
+        self.result.display(("Configured" if key in COMPATIBLE or key in WEB else "Connected") if linked else "")
         self.save.setEnabled(local or linked)
         self.cloud.clear()
         if linked:
@@ -215,7 +225,7 @@ class Assistant(QtWidgets.QWidget):
             self.hint.setText("Use a Higgsfield API key pair and a job ID. Check existing jobs only.")
         else:
             self.hint.setText("Leave model ID blank to list models or enter an exact ID to check it directly. API billing applies. Enter a key or set " + KEYS[key] +
-                              " before starting Nuke. Keys stay in memory.")
+                              " before starting Nuke. Use the vault checkbox to remember a validated key.")
 
     def connect_account(self):
         if self.job:
@@ -282,7 +292,15 @@ class Assistant(QtWidgets.QWidget):
                     return
         else:
             job.selected = self.api_model.text().strip()
-            job.key = (self.secret.text().strip() or os.getenv(KEYS[key], "")).strip()
+            job.persist = self.persist.isChecked()
+            job.key = self.secret.text().strip()
+            if job.persist and not job.key:
+                try:
+                    job.key = credential("api-" + key)
+                except RuntimeError as error:
+                    self.result.display(str(error), "Error")
+                    return
+            job.key = (job.key or os.getenv(KEYS[key], "")).strip()
             if key == "gemini":
                 job.key = job.key or os.getenv("GOOGLE_API_KEY", "").strip()
                 for prefix in ("GEMINI_API_KEY=", "GOOGLE_API_KEY=", "x-goog-api-key:"):
@@ -304,7 +322,7 @@ class Assistant(QtWidgets.QWidget):
         self.workspace.setEnabled(False)
         self.codex_method.setEnabled(False)
         self.result.display("Checking login. Complete sign-in if prompted." if key in BROWSER else "Checking credentials...")
-        for widget in (self.provider, self.save, self.disconnect_button, self.chat.send, self.secret, self.api_model):
+        for widget in (self.provider, self.save, self.disconnect_button, self.chat.send, self.persist, self.secret, self.api_model):
             widget.setEnabled(False)
         self.connect_button.setEnabled(key in BROWSER)
         self.connect_button.setText("Cancel" if key in BROWSER else "Connecting...")
@@ -348,7 +366,7 @@ class Assistant(QtWidgets.QWidget):
         self.workspace.setEnabled(True)
         self.codex_method.setEnabled(True)
         self.codex_method.setCurrentIndex(0)
-        for widget in (self.provider, self.disconnect_button, self.chat.send, self.connect_button, self.secret, self.api_model):
+        for widget in (self.provider, self.disconnect_button, self.chat.send, self.connect_button, self.persist, self.secret, self.api_model):
             widget.setEnabled(True)
         if job.provider in BROWSER:
             self.return_to_nuke()
@@ -366,6 +384,13 @@ class Assistant(QtWidgets.QWidget):
             self.remember(job.registration, True)
         elif job.provider in KEYS and job.provider != "higgsfield":
             self.prefs.setValue(job.provider + "/manual", job.selected)
+        if job.provider in KEYS and getattr(job, "persist", False):
+            try:
+                credential("api-" + job.provider, "save", job.key)
+                self.prefs.setValue(job.provider + "/vault", True)
+            except RuntimeError as error:
+                self.result.display(str(error), "Error")
+                return
         self.accounts[job.provider] = (job.key, job.choices)
         self.populate()
         self.apply(True)
@@ -378,12 +403,23 @@ class Assistant(QtWidgets.QWidget):
             self.result.display("Wait for the current reply before disconnecting.", "Warning")
             return
         key = self.provider.currentData()
+        if key in KEYS and self.prefs.value(key + "/vault", False, type=bool):
+            try:
+                credential("api-" + key, "delete")
+                self.prefs.remove(key + "/vault")
+            except RuntimeError as error:
+                self.result.display(str(error), "Error")
+                return
         self.accounts.pop(key, None)
         if key in ("chatgpt", "codex"):
             self.usage.clear()
         if self.chat.provider == key:
             self.apply(False)
+        else:
+            self.workspace_ui.sync()
         self.populate()
+        if key in BROWSER:
+            self.result.display("Disconnected locally. Revoke remote access in provider settings.", "Warning")
 
     def apply(self, save=True):
         if not self.chat.send.isEnabled():
@@ -391,7 +427,7 @@ class Assistant(QtWidgets.QWidget):
             return
         key = self.provider.currentData()
         local = key in LOCAL
-        model = self.model.currentText().strip() if local else self.cloud.currentData()
+        model = self.model.currentText().strip() if local else (self.cloud.currentData() if key in self.accounts else None)
         if save:
             if key in COMPATIBLE and key in self.accounts:
                 active = self.accounts[key][0]
@@ -414,10 +450,11 @@ class Assistant(QtWidgets.QWidget):
             self.prefs.sync()
         if save:
             self.chat.notice.hide()
-        self.chat.history.clear()
+        self.workspace_ui.new()
         self.chat.review_button.hide()
         self.chat.provider = key
         self.chat.model = model
+        self.workspace_ui.sync()
         self.chat.key = self.accounts[key][0] if key in self.accounts else None
         self.chat.share = key not in ("higgsfield", "higgs_mcp") and self.share.isChecked()
         self.chat.web = WEB.get(key) if model else None
@@ -464,6 +501,6 @@ def register():
     icon = icon.replace(os.sep, "/") if os.path.isfile(icon) else "NukeMCP.png"
     menu = nuke.toolbar("Nodes").addMenu("NukeMCP", icon=icon)
     menu.addCommand("Chat", lambda: show(0))
-    menu.addCommand("Settings", lambda: show(1))
+    menu.addCommand("Settings", lambda: show(3))
     menu.addSeparator()
     menu.addCommand("Review edit", ui.review_edit)
