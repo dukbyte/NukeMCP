@@ -1,7 +1,7 @@
 import json
 from . import agent, account, providers, connections, antigravity, codex_agent
 from .providers import complete
-from .graph import review
+from .graph import AUTO_ACTIONS, review
 
 import nuke
 try:
@@ -158,13 +158,13 @@ class Chat(QtWidgets.QWidget):
         self.preview.hide()
         layout.addWidget(self.preview)
         self.review_button = QtWidgets.QPushButton("Review edit")
-        self.review_button.clicked.connect(self.review_suggestion)
+        self.review_button.clicked.connect(lambda: self.review_suggestion())
         self.review_button.hide()
         layout.addWidget(self.review_button)
         row = QtWidgets.QHBoxLayout()
         self.mode = QtWidgets.QComboBox()
         self.mode.addItems(["Auto", "Explain", "Nodes", "Gizmo", "Plugin"])
-        self.mode.setToolTip("Auto follows your request. Explain only answers. Choose a build type to request a reviewable change.")
+        self.mode.setToolTip("Auto creates nodes immediately for recognized commands. Explain only answers. Nodes lets you review proposals.")
         task = QtWidgets.QHBoxLayout()
         task.addWidget(QtWidgets.QLabel("Task"))
         task.addWidget(self.mode, 1)
@@ -179,11 +179,12 @@ class Chat(QtWidgets.QWidget):
         row.addWidget(self.send)
         layout.addLayout(row)
         self.send.clicked.connect(self.submit)
-        self.send.setToolTip("Send to your selected provider. Review proposed changes before applying.")
+        self.send.setToolTip("Auto runs recognized node creation commands locally. Other requests use the selected provider.")
         self.entry.submitted.connect(self.submit)
         self.history = []
         self.artifact = None
         self.task = "Auto"
+        self.last_created = None
 
     def last(self, role):
         text = next((m["content"] for m in reversed(self.history) if m["role"] == role), "")
@@ -223,20 +224,71 @@ class Chat(QtWidgets.QWidget):
         self.log.appendPlainText("Saved " + str(path))
         self.exported.emit(tool.name, tool.filename)
 
-    def review_suggestion(self):
+    def review_suggestion(self, *, direct=False):
         if self.artifact:
             self.save_tool()
             return
         self.review_button.hide()
         try:
             receipt = review.propose(nuke, self.suggestion)
-            review_edit()
+            if receipt["state"] == "pending":
+                if direct:
+                    review.decide(nuke, True, receipt["id"])
+                else:
+                    review_edit()
             result = review.result(receipt["id"])
+            created = (result.get("result") or {}).get("created", [])
             message = "Change " + result["state"]
+            if created:
+                message = "Created " + ", ".join(created)
+                self.last_created = nuke.toNode(created[-1]) if len(created) == 1 else None
+            elif result["state"] == "applied":
+                self.last_created = None
             self.log.appendPlainText(message)
             self.tool.emit(message)
-        except (TypeError, ValueError, KeyError) as error:
+            return message
+        except Exception as error:
             self.notice.display("Cannot apply suggestion: " + str(error), "Error")
+
+    def run_local(self, text):
+        if self.mode.currentText() not in ("Auto", "Nodes") or self.provider in ("higgs_mcp", "higgsfield"):
+            return False
+        previous = None
+        if self.last_created is not None:
+            try:
+                name = self.last_created.fullName()
+                if nuke.toNode(name) == self.last_created:
+                    previous = name
+            except (RuntimeError, ValueError, ReferenceError):
+                self.last_created = None
+        def selected():
+            nodes = nuke.selectedNodes()
+            return nodes[0].fullName() if len(nodes) == 1 else None
+
+        try:
+            plan = agent.local_plan(text, previous, selected)
+        except (ValueError, RuntimeError) as error:
+            self.notice.display(str(error), "Warning")
+            self.entry.setPlainText(text)
+            return True
+        if not plan:
+            return False
+        self.task = self.mode.currentText()
+        self.history.append(dict(role="user", content=text))
+        self.suggestion = plan
+        edits = plan.get("edits", [plan])
+        # A direct command from the artist may add nodes in Auto. This branch
+        # never processes provider output, imported text or restored history.
+        direct = self.task == "Auto" and all(e["action"] in ("create", "chain") for e in edits)
+        message = self.review_suggestion(direct=direct)
+        if not message:
+            message = "No confirmed change. Check the graph before retrying."
+        # Keep private host-generated names out of subsequent provider prompts.
+        if not self.share and message.startswith("Created "):
+            message = "Requested nodes created locally."
+        self.history.append(dict(role="assistant", content=message))
+        self.changed.emit()
+        return True
 
     def submit(self, command=None):
         text = command if isinstance(command, str) else self.entry.toPlainText().strip()
@@ -257,8 +309,9 @@ class Chat(QtWidgets.QWidget):
             self.log.appendPlainText('Example: /propose {"action":"create","target":"Blur"}')
         elif text.startswith("/propose "):
             try:
-                review.propose(nuke, json.loads(text[9:]))
-                review_edit()
+                receipt = review.propose(nuke, json.loads(text[9:]))
+                if receipt["state"] == "pending":
+                    review_edit()
                 self.tool.emit("Manual proposal reviewed")
             except (TypeError, ValueError, KeyError) as error:
                 self.notice.display("Invalid proposal: " + str(error), "Error")
@@ -274,6 +327,8 @@ class Chat(QtWidgets.QWidget):
                 self.tool.emit(text + " completed")
             else:
                 self.log.appendPlainText("Try /status, /nodes, /selection or /clear.")
+        elif self.run_local(text):
+            return
         elif self.provider == "higgs_mcp" and self.model and text.lower() != "tools":
             self.notice.display("Type tools to list your Higgsfield account tools. Generation is disabled.", "Warning")
         elif self.model:
@@ -281,7 +336,7 @@ class Chat(QtWidgets.QWidget):
             try:
                 context = inspect_graph(nuke, "selection")[:50] if self.share else []
                 instructions = agent.instructions(context, str(nuke.NUKE_VERSION_STRING),
-                                                  getattr(self, "gizmo", ""), self.task)
+                                                  getattr(self, "gizmo", ""), self.task, text)
             except (OSError, ValueError, RuntimeError):
                 self.notice.display("Cannot prepare the Nuke prompt. Check the plugin installation.", "Error")
                 self.entry.setPlainText(text)
@@ -296,6 +351,8 @@ class Chat(QtWidgets.QWidget):
                 return
             self.mode.setEnabled(False)
             self.worker = Reply()
+            self.worker.auto_accept = review.auto_accept
+            self.worker.build_request = self.task in ("Auto", "Nodes") and agent.wants_creation(text)
             self.worker.provider = self.provider
             self.worker.model = self.model
             self.worker.key = self.key
@@ -320,22 +377,26 @@ class Chat(QtWidgets.QWidget):
             self.notice.hide()
             self.append_answer(text)
 
-    def append_answer(self, text):
+    def append_answer(self, text, fresh=False):
         self.review_button.hide()
         self.history.append(dict(role="assistant", content=text))
         self.changed.emit()
-        self.show_reply(text)
+        self.show_reply(text, fresh)
 
-    def show_reply(self, text):
+    def show_reply(self, text, fresh=False):
         self.artifact = None
+        self.reply_action = False
         self.review_button.hide()
         try:
             proposal = json.loads(text.strip().removeprefix("```json").removesuffix("```"))
         except (ValueError, TypeError, RecursionError):
             proposal = None
+        if isinstance(proposal, list) and proposal and all(isinstance(item, dict) for item in proposal):
+            proposal = {"action": "batch", "edits": proposal}
         if self.task == "Explain" or not isinstance(proposal, dict) or "action" not in proposal:
             self.log.appendPlainText("Assistant: " + text)
             return
+        self.reply_action = True
         action = proposal["action"]
         if (self.task in ("Gizmo", "Plugin") and action != self.task.lower()) or (
                 self.task == "Nodes" and action in ("gizmo", "plugin")):
@@ -354,6 +415,9 @@ class Chat(QtWidgets.QWidget):
         else:
             self.suggestion = proposal
             self.log.appendPlainText("Proposed edit: " + str(action) + " " + str(proposal.get("target", "")))
+            if fresh and review.auto_accept and action in AUTO_ACTIONS:
+                self.review_suggestion()
+                return
             self.review_button.setText("Review edit")
             self.review_button.setToolTip("Check the proposed graph change and approve or reject it in Nuke.")
         self.review_button.show()
@@ -368,9 +432,12 @@ class Chat(QtWidgets.QWidget):
         if self.worker.failed:
             self.history.pop()
         else:
-            self.append_answer(self.worker.answer)
+            self.append_answer(self.worker.answer, fresh=getattr(self.worker, "auto_accept", False) is True)
         if self.worker.failed:
             self.notice.display(self.worker.answer, "Error")
+        elif (getattr(self.worker, "build_request", False) is True and self.review_button.isHidden()
+              and self.notice.isHidden() and not self.reply_action):
+            self.notice.display("No action returned. Nothing was created. Try a direct command like Create a Blur node.", "Warning")
         self.send.setText("Send")
         self.entry.setEnabled(True)
         self.send.setEnabled(True)
@@ -380,11 +447,15 @@ def review_text(summary):
     plan = summary["plan"]
     action = plan["action"]
     lines = [action.replace("_", " ").title() + "   |   " + summary["client"]]
+    if action == "batch":
+        for i, edit in enumerate(plan["edits"], 1):
+            fields = ", ".join("%s: %s" % (k, v) for k, v in edit.items() if k != "action")
+            lines.append("%d. %s   %s" % (i, edit["action"].title(), fields))
     for key, value in plan.items():
-        if key == "action":
+        if key in ("action", "edits"):
             continue
         if isinstance(value, list):
-            value = " -> ".join(value)
+            value = " -> ".join(map(str, value))
         elif isinstance(value, dict):
             value = ", ".join("%s = %s" % pair for pair in value.items())
         lines.append(key.title() + ": " + str(value))
@@ -404,6 +475,10 @@ def review_edit():
     plan, _, before = review.pending
     summary = review.describe()
     details = review_text(summary)
+    if plan["action"] == "batch":
+        for i, (edit, snapshot) in enumerate(zip(plan["edits"], before), 1):
+            if edit["action"] in ("connect", "disconnect"):
+                details += "\n%d. Current input: " % i + (snapshot[1].fullName() if snapshot[1] else "empty")
     if plan["action"] in ("connect", "disconnect"):
         details += "\nCurrent input: " + (before[1].fullName() if before[1] else "empty")
     try:
