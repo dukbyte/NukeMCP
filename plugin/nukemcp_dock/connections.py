@@ -74,7 +74,7 @@ def browser_login(provider, config, launch, cancelled, focus):
                       code_challenge=challenge, code_challenge_method="S256")
         if google:
             start = "https://accounts.google.com/o/oauth2/v2/auth"
-            params.update(client_id=config["client_id"], scope="https://www.googleapis.com/auth/cloud-platform")
+            params.update(access_type="offline", client_id=config["client_id"], scope="https://www.googleapis.com/auth/cloud-platform")
         else:
             start = "https://" + HIGGS + "/oauth2/authorize"
             client, _ = post(HIGGS, "/oauth2/register", dict(client_name="NukeMCP",
@@ -95,7 +95,8 @@ def browser_login(provider, config, launch, cancelled, focus):
     if google:
         exchange["client_secret"] = config["client_secret"]
         result, _ = post("oauth2.googleapis.com", "/token", exchange, "Google sign-in", form=True)
-        return {"Authorization": "Bearer " + result["access_token"], "x-goog-user-project": config["project_id"]}
+        from .session import GoogleHeaders
+        return GoogleHeaders(result, config, post)
     exchange["resource"] = RESOURCE
     result, _ = post(HIGGS, "/oauth2/token", exchange, "Higgsfield sign-in", form=True)
     return result["access_token"]
