@@ -8,8 +8,7 @@ integrity, not encryption. Never expose port 54831 externally.
 
 NUKEMCP_PERMISSION applies independently to MCP and the Bridge. Use read
 for inspections, review for proposed edits (default), destructive for
-additional save, delete, group and capture proposals. All external edits
-require a decision in Nuke. Manual plugin actions have local confirmation.
+additional save, delete, group and capture proposals. Direct node creation commands typed in Auto run locally without confirmation. Provider and external agent proposals require approval by default. Review > Auto-accept edits lets all authenticated clients and new Chat replies edit the graph, including replacing connections, for the current Nuke process. This setting survives closing the dock and switching scripts. Turn it off before opening untrusted projects. It never elevates MCP permissions or approves existing queued changes, save, deletion, grouping, capture or file exports.
 Verify the plan, inputs, selection and project before approving. Clients
 share the same graph. Reinspect after timeouts. Back up projects separately.
 A save creates a sibling backup. Graph operations can trigger existing
