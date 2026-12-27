@@ -7,7 +7,7 @@ import uuid
 import nuke
 from nukescripts import panels
 
-from . import __version__, ui, connections
+from . import BUILD, __version__, ui, connections
 from .providers import KEYS, methods
 from .vault import credential
 from .workspace import Workspace
@@ -40,19 +40,32 @@ class Assistant(QtWidgets.QWidget):
         self.prefs = QtCore.QSettings("NukeMCP", "Assistant")
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
+        self.setStyleSheet("""
+            QPushButton, QComboBox, QLineEdit {padding: 5px; border: 1px solid #78868c;
+                border-radius: 3px; background: #343e44; color: #f0f5f6}
+            QPushButton:hover, QComboBox:hover {background: #405b60}
+            QPushButton:focus, QLineEdit:focus, QComboBox:focus {border-color: #62d7c7}
+            QPushButton:disabled, QLineEdit:disabled {color: #a2aaad; background: #272b2f; border-color: #434b50}
+            QTabBar::tab:selected {border-bottom: 2px solid #62d7c7; color: white}
+            QGroupBox {font-weight: bold; margin-top: 12px; padding-top: 14px}
+            QGroupBox::title {color: #80dfd2; subcontrol-origin: margin}
+        """)
         self.tabs = QtWidgets.QTabWidget()
         layout.addWidget(self.tabs)
         self.chat = ui.Chat()
         self.tabs.addTab(self.chat, "Chat")
         self.workspace_ui = Workspace(self, PROVIDERS)
+        self.integrations = Integrations(self.prefs)
+        container = QtWidgets.QScrollArea()
+        container.setWidgetResizable(True)
+        container.setWidget(self.integrations)
+        self.tabs.addTab(container, "MCP")
         page = QtWidgets.QWidget()
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(page)
         self.tabs.addTab(scroll, "Settings")
         form = QtWidgets.QVBoxLayout(page)
-        self.integrations = Integrations(self.prefs)
-        form.addWidget(self.integrations)
         form.addWidget(QtWidgets.QLabel("Optional AI chat"))
         self.provider = QtWidgets.QComboBox()
         for key, label in PROVIDERS.items():
@@ -95,18 +108,22 @@ class Assistant(QtWidgets.QWidget):
         self.cloud.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.share = QtWidgets.QCheckBox("Share selected node names and classes")
         self.share.setChecked(self.prefs.value("share", False, type=bool))
-        self.save = QtWidgets.QPushButton("Save and return to chat")
+        self.save = QtWidgets.QPushButton("Save provider settings")
         self.save.clicked.connect(lambda: self.apply(True))
-        bridge = ui.Notice()
-        if ui.status.startswith("Bridge offline: Set NUKEMCP_TOKEN"):
-            bridge.display("External MCP clients disabled. In-panel chat works independently.")
-        else:
-            bridge.display(ui.status, "Warning" if ui.status.startswith("Bridge offline") else "")
         for control in (self.provider, self.hint, self.workspace, self.codex_method, self.url, self.api_model, self.secret, self.persist, self.timeout, self.request_id, self.connect_button,
                         self.result, self.disconnect_button, self.usage, self.usage_link,
                         self.model_label, self.model, self.cloud, self.share, self.save,
-                        QtWidgets.QLabel("NukeMCP " + __version__), bridge):
-            form.addWidget(control)
+                        QtWidgets.QLabel("NukeMCP " + __version__ + " | " + BUILD)):
+            labels = {self.provider: "Chat provider", self.workspace: "Workspace", self.url: "Endpoint URL",
+                      self.api_model: "Model ID", self.secret: "API credential", self.timeout: "Timeout (seconds)",
+                      self.request_id: "Job ID", self.cloud: "Available models", self.codex_method: "Sign-in method"}
+            if control in labels:
+                field = QtWidgets.QGroupBox(labels[control])
+                QtWidgets.QVBoxLayout(field).addWidget(control)
+                control.setProperty("labelled", True)
+                form.addWidget(field)
+            else:
+                form.addWidget(control)
         form.addStretch()
         self.job = None
         self.accounts = {}
@@ -170,7 +187,7 @@ class Assistant(QtWidgets.QWidget):
         self.secret.setPlaceholderText("Key ID:secret" if media else "Optional bearer key" if key == "custom" else "API key for this session")
         self.request_id.setVisible(media)
         self.connect_button.setVisible(not local)
-        self.connect_button.setText("Continue with ChatGPT" if key == "chatgpt" else "Connect")
+        self.connect_button.setText("Continue with ChatGPT" if key == "chatgpt" else "Connect " + PROVIDERS[key])
         if key in WEB:
             self.connect_button.setText("Use browser handoff")
         if key == "google":
@@ -226,6 +243,10 @@ class Assistant(QtWidgets.QWidget):
         else:
             self.hint.setText("Leave model ID blank to list models or enter an exact ID to check it directly. API billing applies. Enter a key or set " + KEYS[key] +
                               " before starting Nuke. Use the vault checkbox to remember a validated key.")
+
+        for field in self.findChildren(QtWidgets.QWidget):
+            if field.property("labelled"):
+                field.parentWidget().setVisible(not field.isHidden())
 
     def connect_account(self):
         if self.job:
@@ -473,10 +494,18 @@ class Assistant(QtWidgets.QWidget):
 
 
 def show(tab=0):
+    try:
+        _show(tab)
+    except Exception as error:
+        nuke.tprint("NukeMCP panel activation failed: " + type(error).__name__)
+
+
+def _show(tab):
     global requested_tab
     requested_tab = tab
     for widget in QtWidgets.QApplication.allWidgets():
-        if isinstance(widget, Assistant) and widget.parentWidget() is not None:
+        if isinstance(widget, Assistant):
+            widget.show()
             widget.tabs.setCurrentIndex(tab)
             child = widget
             while child.parentWidget():
@@ -484,7 +513,14 @@ def show(tab=0):
                 if isinstance(parent, QtWidgets.QStackedWidget):
                     parent.setCurrentWidget(child)
                 child = parent
-            (widget.chat.entry if tab == 0 else widget.provider).setFocus()
+            window = widget.window()
+            if window is widget or window.parentWidget() is not None:
+                window.show()
+                window.raise_()
+                window.activateWindow()
+            (widget.chat.entry if tab == 0 else widget.tabs).setFocus()
+            if tab == 1:
+                widget.workspace_ui.refresh()
             return
     pane = nuke.getPaneFor("Properties.1")
     if pane is None:
@@ -495,12 +531,17 @@ def show(tab=0):
 
 def register():
     global wrapper
+    if getattr(nuke, "_nukemcp_registered", False) is True:
+        return
     setattr(__main__, WIDGET, Assistant)
     wrapper = panels.registerWidgetAsPanel(WIDGET, "NukeMCP", PANEL_ID, True)
     icon = os.path.join(os.path.dirname(os.path.dirname(__file__)), "NukeMCP.png")
     icon = icon.replace(os.sep, "/") if os.path.isfile(icon) else "NukeMCP.png"
     menu = nuke.toolbar("Nodes").addMenu("NukeMCP", icon=icon)
     menu.addCommand("Chat", lambda: show(0))
-    menu.addCommand("Settings", lambda: show(3))
+    menu.addCommand("History", lambda: show(1))
+    menu.addCommand("MCP", lambda: show(3))
+    menu.addCommand("Settings", lambda: show(4))
     menu.addSeparator()
     menu.addCommand("Review edit", ui.review_edit)
+    nuke._nukemcp_registered = True
