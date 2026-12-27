@@ -26,9 +26,12 @@ nuke.pluginAddPath("./NukeMCP")
 4. Restart Nuke. Look for the teal icon in the left Nodes toolbar. Settings shows **NukeMCP 0.9.0**.
    To confirm the loaded directory in Nuke's Script Editor, run
    `print(getattr(nuke, "_nukemcp_dock_path", "Plugin loader did not run"))`.
-   Use one loader only. The right pane contains Chat, History, Review and Settings.
+   Use one loader only. The right pane contains Chat, History, Review, MCP and Settings.
 
 ## Connect an agent
+
+[Window and History](docs/NUKE_WINDOW.md) | [MCP controls](docs/MCP_INTEGRATIONS.md) | [OpenCode v2](docs/OPENCODE_SETUP.md) | [Troubleshooting](docs/TROUBLESHOOTING.md)
+
 
 Install the external server on the Nuke workstation with Python 3.11 or newer.
 From the repository root in PowerShell run
@@ -39,8 +42,8 @@ py -3.11 -m venv "$HOME\.nukemcp\server"
 ```
 
 Choose an installed Python version if different. Restart the server after upgrades.
-In Settings > MCP Integrations enable the local Bridge, select a client,
-check Status, Install and Test. Restart your client and request node_list.
+In the MCP tab enable the local Bridge, select a client,
+check View Configuration, Install Configuration and Test Connection. Restart your client and request node_list.
 No cloud server or in-panel provider account is required for local MCP.
 Your chosen agent may charge for its own inference.
 
