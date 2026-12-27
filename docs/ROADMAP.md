@@ -7,7 +7,7 @@
   Add paginated model discovery, richer provider compatibility information,
   provider-side revocation and more account switching. Improve large-history
   search and background persistence. Client detection is best effort.
-* Gizmos currently have conversation metadata, version labels and drafts.
+* Chat exports reviewed single-input Gizmos and menu plugins from validated recipes.
   Proposed future interfaces are gizmo_generate for an inert artifact,
   gizmo_validate for static syntax and allowlist checks, gizmo_test for
   an explicitly approved disposable isolated host, gizmo_install for an
