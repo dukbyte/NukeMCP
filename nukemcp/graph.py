@@ -39,6 +39,9 @@ def validate_value(kind, name, value):
 
 def resolve(nuke, plan):
     action = plan.get("action")
+    if action == "roto":
+        from . import roto
+        return roto.resolve(nuke, lookup(nuke, plan.get("source")), plan)
     if action == "batch":
         edits = plan.get("edits")
         if set(plan) != {"action", "edits"} or not isinstance(edits, list) or not 1 <= len(edits) <= 16:
@@ -166,6 +169,9 @@ class Review:
     def describe(self):
         uid, ((plan, _, before), owner, _) = next(iter(self.queue.items()))
         details = dict(id=uid, client=owner, plan=plan, queued=len(self.queue))
+        if plan["action"] == "roto":
+            details["method"] = before[1] or "Native Nuke Roto"
+            details["mocha"] = bool(before[1])
         if plan["action"] == "save":
             details["overwrite"] = before[0]
         if plan["action"] in DESTRUCTIVE:
@@ -210,7 +216,12 @@ class Review:
             if root != nuke.root() or before != resolve(nuke, plan):
                 raise ValueError("Graph changed. Request a fresh proposal.")
             result = self.apply(nuke, plan, root, before)
-            self.finish(uid, "applied", result or {"action": plan["action"]})
+            receipt = result or {"action": plan["action"]}
+            if plan["action"] == "roto":
+                # Keep any image-derived contour coordinates in the artist's UI only.
+                receipt = dict(receipt)
+                receipt.pop("points", None)
+            self.finish(uid, "applied", receipt)
             return result
         except Exception:
             self.finish(uid, "failed")
@@ -236,6 +247,9 @@ class Review:
         undo = nuke.Undo()
         undo.begin("NukeMCP " + action)
         try:
+            if action == "roto":
+                from . import roto
+                return roto.apply(nuke, root, plan, before)
             if action == "batch":
                 created = []
                 for index, edit in enumerate(plan["edits"], 1):
