@@ -2,7 +2,7 @@
 
 NukeMCP connects AI assistants to the composition you have open in Foundry Nuke, NukeX or Nuke Studio. Ask an assistant to inspect your node graph, create a grading chain, or turn a useful setup into a reusable tool.
 
-**You decide what changes.** Inspect a proposed edit in Nuke before approving it. NukeMCP runs on your workstation. You do not need to rent a server. Your AI provider may charge for its services.
+**Auto creates nodes immediately for recognized commands you type.** Choose Explain for advice only. NukeMCP runs on your workstation. You do not need to rent a server. Your AI provider may charge for its services.
 
 ## Choose how to work
 
@@ -27,7 +27,7 @@ import nuke
 nuke.pluginAddPath("./NukeMCP")
 ```
 
-5. Restart Nuke. Look for **NukeMCP** in the left Nodes toolbar. Open Settings and scroll to the bottom to check **Artist tools r3**.
+5. Restart Nuke. Look for **NukeMCP** in the left Nodes toolbar. Open Settings and scroll to the bottom to check **Auto create r5**.
 
 Already installed in the default folder? Repeat steps 1 to 3 and restart. If your studio manages startup scripts or uses a custom path, check with your pipeline team before installing a second copy.
 
@@ -55,9 +55,19 @@ In Nuke open **Review**, click **Review next edit**, and check the proposed chan
 
 **Start Server** runs a separate check inside the panel. Your AI apps start their own servers. You can leave the panel check stopped. **Hide this agent** only hides a card. To disconnect an app, close it and use **More options > Remove config**.
 
+## Change several things at once
+
+> Use graph_apply_edits to connect Read1 to Blur1 input 0 and set Blur1 size to 12. Verify both changes.
+
+Replace these names with existing nodes in your comp. A batch of up to 16 connections, disconnections, knob changes, moves and labels has one approval and one Undo group. If an app submits individual requests, use **Review next edit** for each request. Recheck the graph after any error and undo partial work before retrying.
+
+For hands-free routine changes, open **Review**, select **Auto-accept edits** and confirm once. It applies to new node edits from Chat and all authenticated agents across scripts in this Nuke session. Finish any pending reviews first. Click **Turn off auto-accept** above any tab to stop. It resets when you quit Nuke. Save, delete, grouping, viewer capture and file exports still require a decision. Your external app may also ask for permission.
+
 ## Make something in Chat
 
-Select **Settings > Provider**. Choose a connection or local model, then save. Some providers require an API key or a separate app. Claude browser mode uses manual copy and paste. See [provider choices](docs/AI_PROVIDERS.md).
+In **Chat > Auto**, try "Create a Blur with size 12" or "Add a Grade and a Blur after the selected node". These direct commands work locally even without a provider. They add nodes immediately in a single Undo group. Use "Set its size to 20" after creating one Blur to target it. Edits to existing nodes still use your approval settings. Reopening a saved conversation does not run the commands again.
+
+For other requests, select **Settings > Provider**. Choose a connection or local model, then save. Some providers require an API key or a separate app. Claude browser mode uses manual copy and paste. See [provider choices](docs/AI_PROVIDERS.md).
 
 In **Chat**, choose a task and describe your idea. Press Enter to send or Shift+Enter for a new line.
 
@@ -69,7 +79,7 @@ In **Chat**, choose a task and describe your idea. Press Enter to send or Shift+
 | Gizmo | Make a SoftPlate Gizmo with Grade gamma 1.1 followed by Blur size 4. |
 | Plugin | Create a menu tool named QuickRotate that rotates the selected image by 15 degrees. |
 
-For nodes, click **Review edit** to approve the change. For a Gizmo or menu plugin, open **Review** to inspect the file, then return to Chat and click **Save Gizmo** or **Save Plugin**. Choose a parent folder. Each export creates a new folder and leaves existing files untouched.
+For provider proposals awaiting approval, click **Review edit**. If you only receive a text reply, no edit was applied. For a Gizmo or menu plugin, open **Review** to inspect the file, then return to Chat and click **Save Gizmo** or **Save Plugin**. Choose a parent folder. Each export creates a new folder and leaves existing files untouched.
 
 These tools support short chains of Grade, Blur, Transform and NoOp nodes. The assistant supplies a recipe. NukeMCP checks the settings and builds the file locally. Exporting does not install or run it. See [how to test an exported tool](docs/ARTIST_TOOLS.md).
 
