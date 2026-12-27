@@ -12,7 +12,7 @@ Each local agent runs a FastMCP child over stdio. The optional remote path
 uses the same tool catalog with read-only policy. Strict argument models
 and tool permissions precede authenticated RPC. Each request reconnects.
 Operations and graph perform host-side checks. Review owns one queue per
-host with at most 16 pending requests and one per client. Receipts expire.
+host with at most 16 pending requests, including multiple from one client. The graph_apply_edits tool validates a batch before starting one Undo group. Session auto-accept can return an applied receipt immediately for routine edits when the queue is empty. Receipts expire.
 Resources nuke://session/status and nuke://graph/nodes plus the
 inspect_composition prompt provide read workflows. nuke_get_logs returns
 bounded operation metadata. It does not read arbitrary application files.
