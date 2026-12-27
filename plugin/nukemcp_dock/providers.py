@@ -9,6 +9,19 @@ KEYS = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
         "gemini": "GEMINI_API_KEY", "higgsfield": "HF_CREDENTIALS"}
 
 
+# Authentication is independent from transport and from MCP client setup.
+AUTH = {
+    **{key: "api_key" for key in KEYS},
+    "chatgpt": "oauth", "google": "oauth", "higgs_mcp": "oauth",
+    "codex": "agent", "antigravity": "agent", "claude_web": "handoff",
+    "ollama": "local", "lmstudio": "local", "custom": "compatible", "opencode": "compatible",
+}
+
+
+def methods(*kinds):
+    return tuple(name for name, method in AUTH.items() if method in kinds)
+
+
 class ProviderError(RuntimeError):
     """Display provider diagnostics without echoing an arbitrary body or credential."""
 
@@ -57,6 +70,29 @@ def model_id(provider, value):
     return value
 
 
+class Catalog(list):
+    """Preserve the existing choice interface and attach provider metadata."""
+    def __init__(self, choices, records):
+        super().__init__(choices)
+        self.metadata = {str(m.get("id") or m.get("name", "")).split("/")[-1]: m for m in records}
+
+    def capabilities(self, model):
+        row = self.metadata.get(model, {})
+        caps = row.get("capabilities") or {}
+        def supported(field):
+            return (caps.get(field) or {}).get("supported")
+        return dict(text=True, image=supported("image_input"), tools=supported("tool_use"),
+                    reasoning=supported("thinking"), streaming=True, formats=["text"],
+                    context=row.get("max_input_tokens", row.get("inputTokenLimit")),
+                    effort=self.levels(model))
+
+    def levels(self, model):
+        caps = self.metadata.get(model, {}).get("capabilities") or {}
+        effort = caps.get("effort") or {}
+        return [name for name in ("low", "medium", "high", "xhigh", "max")
+                if (effort.get(name) or {}).get("supported") is True]
+
+
 def models(provider, key, selected=""):
     oauth = provider == "google"
     if oauth:
@@ -76,14 +112,14 @@ def models(provider, key, selected=""):
         data = get(host, path + "/" + identifier, headers, provider + " model check")
         if provider == "gemini" and "generateContent" not in data.get("supportedGenerationMethods", []):
             raise RuntimeError("Choose a Gemini model that supports generateContent.")
-        return [(identifier, identifier)]
+        return Catalog([(identifier, identifier)], [data])
     data = get(host, path, headers, provider + " model list")
     if provider == "gemini":
-        return [(m.get("displayName") or m["name"], m["name"].split("/")[-1]) for m in data["models"]
-                if "generateContent" in m.get("supportedGenerationMethods", [])]
-    return sorted((m.get("display_name", m["id"]), m["id"]) for m in data["data"]
+        return Catalog([(m.get("displayName") or m["name"], m["name"].split("/")[-1]) for m in data["models"]
+                if "generateContent" in m.get("supportedGenerationMethods", [])], data["models"])
+    return Catalog(sorted((m.get("display_name", m["id"]), m["id"]) for m in data["data"]
                   if provider == "anthropic" or (m["id"].startswith("gpt-") and
-                  not any(t in m["id"] for t in ("audio", "realtime", "image", "transcribe", "tts"))))
+                  not any(t in m["id"] for t in ("audio", "realtime", "image", "transcribe", "tts")))), data["data"])
 
 
 def get(host, path, headers, step="Higgsfield job status"):
@@ -109,7 +145,12 @@ def media_status(key, request_id):
     return "Higgsfield: " + result["status"]
 
 
-def complete(provider, model, messages, key=None):
+def complete(provider, model, messages, key=None, delta=None, effort="", catalog=None):
+    if effort and (provider != "anthropic" or not isinstance(catalog, Catalog)
+                   or effort not in catalog.levels(model)):
+        raise ValueError("Unsupported effort")
+    if provider == "google" and hasattr(key, "current"):
+        key = key.current()
     payload = dict(model=model, messages=messages)
     headers = {"Content-Type": "application/json"}
     path = "/v1/chat/completions"
@@ -137,6 +178,8 @@ def complete(provider, model, messages, key=None):
         payload.update(system=messages[0]["content"], messages=messages[1:], max_tokens=2048)
         connection = HTTPSConnection("api.anthropic.com", timeout=90)
         path = "/v1/messages"
+        if effort:
+            payload["output_config"] = {"effort": effort}
     elif provider == "lmstudio":
         connection = HTTPConnection("127.0.0.1", 1234, timeout=90)
     elif provider == "ollama":
@@ -145,11 +188,19 @@ def complete(provider, model, messages, key=None):
         payload["stream"] = False
     else:
         raise ValueError("Unknown provider")
+    streaming = delta and provider in ("anthropic", "openai", "gemini", "google")
+    if streaming:
+        if provider in ("google", "gemini"):
+            path = path.replace(":generateContent", ":streamGenerateContent?alt=sse")
+        else:
+            payload["stream"] = True
     try:
         connection.request("POST", path, json.dumps(payload), headers)
         response = connection.getresponse()
         if response.status != 200:
             raise ProviderError(response, provider + " chat")
+        if streaming:
+            return stream_text(provider, response, delta)
         data = json.load(response)
         if provider in ("gemini", "google"):
             candidates = data.get("candidates") or [{}]
@@ -165,3 +216,37 @@ def complete(provider, model, messages, key=None):
         return data["choices"][0]["message"]["content"]
     finally:
         connection.close()
+
+
+def stream_text(provider, response, delta):
+    chunks = []
+    finished = False
+    for line in response:
+        if not line.startswith(b"data:"):
+            continue
+        raw = line[5:].strip()
+        if raw == b"[DONE]":
+            finished = True
+            break
+        event = json.loads(raw)
+        if "error" in event:
+            raise RuntimeError("Provider interrupted the stream.")
+        if provider == "anthropic":
+            if event.get("type") == "message_stop":
+                finished = True
+                break
+            text = event.get("delta", {}).get("text", "")
+        elif provider == "openai":
+            choices = event.get("choices") or [{}]
+            text = choices[0].get("delta", {}).get("content")
+        else:
+            item = (event.get("candidates") or [{}])[0]
+            finished = item.get("finishReason") == "STOP"
+            text = "".join(p.get("text", "") for p in item.get("content", {}).get("parts", [])
+                           if not p.get("thought"))
+        if text:
+            chunks.append(text)
+            delta(text)
+    if not finished or not chunks:
+        raise RuntimeError("Incomplete response. Check the selected model or retry.")
+    return "".join(chunks)
