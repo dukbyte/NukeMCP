@@ -2,7 +2,7 @@
 
 Use the README plugin and server installation on the same workstation under
 the same OS login. Exit the isolated test session first. Open a disposable
-script in GUI Nuke. Use the NukeMCP toolbar icon > Settings > MCP Integrations.
+script in GUI Nuke. Use the NukeMCP toolbar icon > the MCP tab.
 Choose the absolute path to the trusted external virtual environment Python.
 Enable local Bridge with OS vault. A working listener reports 127.0.0.1:54831.
 
@@ -14,16 +14,18 @@ Alternatively set NUKEMCP_TOKEN to the same random ASCII secret of at least
 for each concurrent session. Restart both processes after changing either.
 Do not set a token in an agent prompt or paste it into a config example.
 
+See [OpenCode v2](OPENCODE_SETUP.md) for global and project JSONC configuration.
+
 ## Repeat for each client
 
-1. Close the client. Select it and press Status. Look at detected, path,
+1. Close the client. Select it and press View Configuration. Look at detected, path,
    exists and installed. Detection uses PATH or known Desktop locations.
    A GUI launched without your shell PATH can miss installed tools.
-2. Install adds the user-level nukemcp entry. Status shows expected command
+2. Install adds the user-level nukemcp entry. View Configuration shows expected command
    and args. The helper uses parsed file edits so it can check conflicts,
    validate unrelated settings and restore the original bytes. Update or
    Repair replaces the named entry only after confirmation. Invalid JSON,
-   duplicate keys and unsupported JSON comments require manual correction.
+   duplicate keys and unsupported JSON comments outside OpenCode require manual correction.
    Remove requires a matching entry. Rollback requires a matching backup
    from the last edit. Use Remove for a first installation in a new file.
 3. Test launches an independent SDK client with the expected command.
@@ -42,7 +44,7 @@ Do not set a token in an agent prompt or paste it into a config example.
 | [Antigravity](https://antigravity.google/docs/settings/) | ~/.gemini/config/mcp_config.json | Run agy and /mcp. Verify the global server and avoid duplicate workspace names |
 | [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | ~/.gemini/settings.json | Run gemini mcp list and /mcp inside Gemini |
 
-For other local hosts use the absolute Python command shown by Status with
+For other local hosts use the absolute Python command shown by View Configuration with
 arguments ["-I", "-m", "nukemcp.server"] and STDIO. Each host launches its
 own process. For a terminal equivalent use the installed environment
 
