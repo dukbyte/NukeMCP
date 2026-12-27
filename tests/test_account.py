@@ -30,8 +30,9 @@ class AccountTests(unittest.TestCase):
         with patch.object(account, "identity", return_value="alice"), patch.object(
                 account, "request", return_value=dict(id_token="demo", access_token="access",
                                                      scope=account.SCOPE)) as api:
-            registration, token = account.authorize("host", {}, visit, lambda: False)
-            self.assertEqual(token, "access")
+            deadline = time.monotonic() + 8
+            registration, token = account.authorize("host", {}, visit, lambda: time.monotonic() > deadline)
+            self.assertEqual(token.current(), "access")
             self.assertEqual(registration["client"], "issued")
             self.assertEqual(api.call_args.kwargs["form"]["client_id"], "issued")
 
