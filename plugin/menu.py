@@ -26,4 +26,5 @@ if nuke.GUI:
     try:
         _start_nukemcp_dock(os.path.dirname(os.path.abspath(__file__)))
     except Exception:
+        nuke.tprint("NukeMCP startup or toolbar registration failed. Check the Script Editor traceback.")
         traceback.print_exc()
