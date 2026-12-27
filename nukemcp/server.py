@@ -17,6 +17,9 @@ from .tools import TOOLS
 
 INSTRUCTIONS = """Check nuke_get_connection_status, then inspect project and root nodes before editing.
 For explicit node requests call node_create or graph_create_chain instead of giving the artist a tutorial.
+For roto masks first call roto_get_capabilities on the source. Use roto_create with auto unless the artist specifies a method.
+Follow the requested silhouette edge by edge. Ask for a reference or points if unclear. Never guess coordinates or use raw Viewer screen pixels.
+Roto always needs review. Mocha requires the artist to finish in Mocha. Check shape_created before reporting a drawn mask.
 If unavailable, start GUI Nuke with the matching bridge, token and port. Retry reads only.
 For multiple edits on existing nodes use graph_apply_edits, including every requested connection and knob change.
 If making separate calls, wait for each applied result and continue until all tasks are verified.
