@@ -86,7 +86,7 @@ class Editor:
         self.session = response["sessionId"]
         if not messages:
             return ""
-        context = ("You are assisting an artist inside Nuke. Answer directly without using tools, "
+        context = ("You are assisting an artist inside Nuke. Return NukeMCP JSON for graph actions without using tools, "
                    "terminal commands, files, or external integrations.\n" + messages[0]["content"] +
                    "\nConversation in Nuke:\n" + json.dumps(messages[1:]))
         result = self.call("session/prompt", sessionId=self.session, prompt=[dict(type="text", text=context)])
