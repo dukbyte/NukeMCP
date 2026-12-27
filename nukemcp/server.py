@@ -9,6 +9,7 @@ from mcp import types
 from mcp.server.fastmcp import FastMCP
 from pydantic import ValidationError
 
+from . import __version__
 from .bridge import call
 from .operations import LEVELS, permission
 from .tools import TOOLS
@@ -31,6 +32,7 @@ class NukeServer(FastMCP):
         self.invoke = transport_call
         self.remote = remote
         super().__init__("NukeMCP", instructions=INSTRUCTIONS, log_level="WARNING", **kwargs)
+        self._mcp_server.version = __version__
 
     def allowed(self, tool):
         return LEVELS.index(tool.level) <= LEVELS.index("read" if self.remote else permission())
