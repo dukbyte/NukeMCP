@@ -21,7 +21,7 @@ class IntegrationTests(unittest.TestCase):
             with self.subTest(client=client):
                 p = self.path.with_name(client)
                 original = (b'# comment\n[other]\na = 1\n[mcp_servers.other]\ncommand = "keep"\n'
-                            if client == "codex" else b'{"theme": "dark", "mcpServers":{"other":{"command":"keep"}}}')
+                            if client == "codex" else b'{"mcp":{"servers":{"other":{"command":"keep"}}}}' if client == "opencode" else b'{"theme": "dark", "mcpServers":{"other":{"command":"keep"}}}')
                 p.write_bytes(original)
                 self.assertTrue(manage(client, "install", p)["installed"])
                 added = p.read_bytes()
@@ -46,3 +46,42 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             manage("gemini","rollback",self.path)
 
+
+    def test_opencode_project_jsonc(self):
+        root = self.path.parent
+        config = root / "opencode.jsonc"
+        raw = b'{// note\n"mcp":{"servers":{"existing":{"type":"local","command":["other"],},},},}'
+        config.write_bytes(raw)
+        with patch("nukemcp.integrations.shutil.which", return_value="opencode.exe"):
+            state = manage("opencode", "install", project=root)
+        self.assertTrue(state["detected"])
+        self.assertEqual(state["expected"]["command"][1:], ["-I", "-m", "nukemcp.server"])
+        self.assertIn(b'// note', config.read_bytes())
+        self.assertIn(b'existing', config.read_bytes())
+        manage("opencode", "rollback", project=root)
+        self.assertEqual(config.read_bytes(), raw)
+        config.write_bytes(b'{"mcp":{"servers":[]}}')
+        with self.assertRaises(ValueError):
+            manage("opencode", "install", project=root)
+
+    def test_opencode_monitor(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        env = dict(os.environ, NUKEMCP_TOKEN="invalid")
+        result = subprocess.run([sys.executable, "-m", "nukemcp.probe", "--monitor"],
+                                input="test\n", text=True, capture_output=True, timeout=35, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reports = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(len(reports), 2)
+        for report in reports:
+            self.assertTrue(report["handshake"] and report["discovered"])
+            self.assertFalse(report["ready"])
+            from nukemcp import __version__
+            self.assertEqual(report["server_version"], __version__)
+
+    def test_codex_desktop_without_cli(self):
+        with patch("nukemcp.integrations.shutil.which", return_value=None), patch(
+                "nukemcp.integrations.codex_desktop", return_value=True):
+            self.assertTrue(manage("codex", "status", self.path)["detected"])
