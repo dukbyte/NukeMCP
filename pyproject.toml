@@ -23,3 +23,6 @@ include = ["nukemcp*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "nukemcp.__version__"}
+
+[tool.setuptools.package-data]
+nukemcp = ["agent_prompt.json"]
