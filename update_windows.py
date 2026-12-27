@@ -16,7 +16,8 @@ def update(source, target):
         raise SystemExit("Unrecognized menu.py. No plugin files changed.")
     if source.resolve() == target:
         raise SystemExit("Extract this kit separately from the installed plugin.")
-    files = [source / "menu.py", source / "NukeMCP.png", *sorted((source / "nukemcp_dock").glob("*.py"))]
+    files = [source / "menu.py", source / "NukeMCP.png",
+             source / "nukemcp_dock/agent_prompt.json", *sorted((source / "nukemcp_dock").glob("*.py"))]
     if not all(p.is_file() for p in files) or not (source / "nukemcp_dock/setup_panel.py").is_file():
         raise SystemExit("Incomplete update kit.")
     backup = Path.home() / ".nukemcp/backups" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -45,4 +46,4 @@ if __name__ == "__main__":
     update(root / "plugin", args.plugin)
     subprocess.run([str(args.server.resolve()), "-m", "pip", "install", "--no-deps", "--force-reinstall", "."],
                    cwd=root, check=True)
-    print("Restart Nuke and Codex. Look for MCP tabs r2 in the MCP tab.")
+    print("Restart Nuke and Codex. Look for Artist tools r3 in the MCP tab.")
