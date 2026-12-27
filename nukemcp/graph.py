@@ -27,14 +27,30 @@ def lookup(nuke, name):
     return node
 
 
+def validate_value(kind, name, value):
+    bounds = RANGES.get((kind, name))
+    if not bounds or type(value) not in (float, int) or not bounds[0] <= value <= bounds[1]:
+        raise ValueError("Unsupported knob or value")
+
+
 def resolve(nuke, plan):
     action = plan.get("action")
-    if not isinstance(action, str) or action not in FIELDS or set(plan) != FIELDS[action] | {"action"}:
+    if not isinstance(action, str) or action not in FIELDS:
+        raise ValueError("Unexpected operation or fields")
+    fields = FIELDS[action] | {"action"}
+    if action == "create" and "knobs" in plan:
+        fields.add("knobs")
+    if set(plan) != fields:
         raise ValueError("Unexpected operation or fields")
     target = plan.get("target")
     if action == "create":
         if target not in CLASSES:
             raise ValueError("Unsupported node class")
+        values = plan.get("knobs", {})
+        if not isinstance(values, dict):
+            raise ValueError("Expected numeric node settings")
+        for knob, value in values.items():
+            validate_value(target, knob, value)
         return (nuke.root(),)
 
     if action == "save":
@@ -82,9 +98,7 @@ def resolve(nuke, plan):
         return node, node.xpos(), node.ypos()
     if action == "set":
         name, value = plan["knob"], plan["value"]
-        bounds = RANGES.get((kind, name))
-        if not bounds or type(value) not in (float, int) or not bounds[0] <= value <= bounds[1]:
-            raise ValueError("Unsupported knob or value")
+        validate_value(kind, name, value)
         knob = node[name]
         if knob.isAnimated() or knob.hasExpression():
             raise ValueError("Animated or expression-driven knob")
@@ -223,6 +237,8 @@ class Review:
             elif action == "create":
                 with root:
                     created = getattr(nuke.nodes, plan["target"])(inputs=[])
+                    for knob, value in plan.get("knobs", {}).items():
+                        created[knob].setValue(value)
                 return {"created": [created.fullName()]}
             elif action == "move":
                 node.setXYpos(plan["x"], plan["y"])
