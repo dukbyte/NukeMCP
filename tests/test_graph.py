@@ -19,6 +19,47 @@ class EditTests(unittest.TestCase):
         self.knob.hasExpression.return_value = False
         self.plan = dict(action="set", target="Blur1", knob="size", value=12)
 
+    def test_batch_one_review_one_undo(self):
+        source = MagicMock()
+        source.fullName.return_value = "Read1"
+        self.host.toNode.side_effect = {"Read1": source, "Blur1": self.node}.get
+        connect = dict(action="connect", target="Blur1", index=0, source="Read1")
+        plan = dict(action="batch", edits=[connect, self.plan])
+        receipt = self.review.propose(self.host, plan)
+        self.node.setInput.assert_not_called()
+        self.knob.setValue.assert_not_called()
+        self.review.decide(self.host, True, receipt["id"])
+        self.node.setInput.assert_called_once_with(0, source)
+        self.knob.setValue.assert_called_once_with(12)
+        self.host.Undo().begin.assert_called_once()
+        self.host.Undo().end.assert_called_once()
+        self.assertEqual(self.review.result(receipt["id"])["result"]["applied"], 2)
+
+    def test_invalid_batch_cannot_apply_first_step(self):
+        self.review.auto_accept = True
+        for bad in (dict(action="delete", target="Blur1"), dict(action="batch", edits=[self.plan]),
+                    dict(self.plan, value=900), dict(action="save")):
+            with self.assertRaises(ValueError):
+                self.review.propose(self.host, dict(action="batch", edits=[self.plan, bad]))
+        self.knob.setValue.assert_not_called()
+        self.assertFalse(self.review.queue)
+
+    def test_auto_accept_excludes_sensitive_and_existing(self):
+        self.assertFalse(self.review.auto_accept)
+        first = self.review.propose(self.host, self.plan, "agent")
+        self.review.auto_accept = True
+        second = self.review.propose(self.host, self.plan, "agent")
+        self.assertEqual(second["queued"], 2)
+        self.knob.setValue.assert_not_called()
+        for entry in (first, second):
+            self.review.decide(self.host, False, entry["id"])
+        result = self.review.propose(self.host, self.plan, "agent")
+        self.assertEqual(result["state"], "applied")
+        self.knob.setValue.assert_called_once_with(12)
+        delete = self.review.propose(self.host, dict(action="delete", target="Blur1"), "agent")
+        self.assertEqual(delete["state"], "pending")
+        self.host.delete.assert_not_called()
+
     def test_chain(self):
         plan = dict(action="chain", source="Blur1", classes=["Grade", "Blur"])
         self.review.propose(self.host, plan)
