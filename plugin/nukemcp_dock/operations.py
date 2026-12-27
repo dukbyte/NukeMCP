@@ -8,7 +8,7 @@ import time
 from .graph import RANGES, review, lookup
 
 READS = ("status", "nodes", "selection", "version", "mode", "project", "settings", "path",
-         "details", "connections", "analyze", "viewer", "errors", "logs", "receipt")
+         "details", "connections", "analyze", "viewer", "errors", "logs", "receipt", "roto_capabilities")
 AUDIT = deque(maxlen=100)
 LEVELS = ("read", "review", "destructive")
 
@@ -33,11 +33,14 @@ def inputs(node):
 
 def inspect_graph(nuke, command, args=None):
     args = {} if args is None else args
-    required = {"details": "name", "connections": "name", "receipt": "id"}.get(command)
+    required = {"details": "name", "connections": "name", "receipt": "id", "roto_capabilities": "source"}.get(command)
     if not isinstance(args, dict) or set(args) != ({required} if required else set()):
         raise ValueError("Unexpected query fields")
     if command not in READS:
         raise ValueError("Unknown command")
+    if command == "roto_capabilities":
+        from .roto import capabilities
+        return capabilities(nuke, lookup(nuke, args["source"]))
     if command == "receipt":
         if not re.fullmatch("[a-f0-9]{32}", args["id"]):
             raise ValueError("Invalid receipt")
