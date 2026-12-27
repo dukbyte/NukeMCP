@@ -52,7 +52,8 @@ def inspect_graph(nuke, command, args=None):
             return version
         if command == "mode":
             return mode
-        return dict(**mode, **version, pid=os.getpid(), ready=True, permission=permission())
+        return dict(**mode, **version, pid=os.getpid(), ready=True, permission=permission(),
+                    auto_accept=review.auto_accept and permission() != "read")
     if command in ("nodes", "selection"):
         return [simple(n) for n in (nuke.selectedNodes() if command == "selection" else nuke.allNodes())]
     if command in ("project", "settings", "path"):
