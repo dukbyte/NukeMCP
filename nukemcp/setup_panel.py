@@ -48,7 +48,7 @@ def describe(result):
     lines = ["App found" if result["detected"] else "App not detected automatically. You can still use the configuration.",
              "Configuration matches" if installed else
              "Configuration differs. Check the server path before repair." if result["exists"] else
-             "No configuration. Choose Install Configuration."]
+             "Choose Install to connect this app."]
     data = result.get("diagnostics")
     if data and data.get("ready"):
         count = data.get("nodes", 0)
@@ -70,22 +70,36 @@ class Integrations(QtWidgets.QWidget):
         super().__init__()
         self.prefs = prefs
         box = QtWidgets.QVBoxLayout(self)
-        box.addWidget(QtWidgets.QLabel("MCP Integrations"))
+        box.setContentsMargins(8, 8, 8, 8)
+        self.summary = label("")
+        box.addWidget(self.summary)
+        self.advanced = QtWidgets.QWidget()
+        extra = QtWidgets.QVBoxLayout(self.advanced)
+        extra.setContentsMargins(0, 4, 0, 0)
+        self.advanced.hide()
+        self.more = QtWidgets.QPushButton("Show advanced")
+        self.more.setCheckable(True)
+        self.more.toggled.connect(self.advanced.setVisible)
+        self.more.toggled.connect(lambda on: self.more.setText("Hide advanced" if on else "Show advanced"))
+        self.more.setToolTip("Server location, session details, logs and recovery options")
         self.runtime = QtWidgets.QLineEdit()
         default = Path.home() / ".nukemcp/server" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         self.runtime.setText(prefs.value("server_python", str(default)))
-        choose = QtWidgets.QPushButton("Choose server Python...")
+        choose = QtWidgets.QPushButton("Choose Python...")
         self.choose_button = choose
-        box.insertWidget(1, label("External server Python"))
+        extra.addWidget(label("External server Python"))
+        choose.setToolTip("Locate the external Python environment where you installed NukeMCP.")
         choose.clicked.connect(self.choose)
-        box.addWidget(self.runtime)
-        box.addWidget(choose)
-        self.enable = QtWidgets.QPushButton("Enable local Bridge with OS vault")
+        extra.addWidget(self.runtime)
+        extra.addWidget(choose)
+        self.enable = QtWidgets.QPushButton("Enable connection")
+        self.enable.setToolTip("Allow local agents to reach this Nuke session using a secure key saved on your computer.")
+        self.enable.setVisible(not bool(getattr(nuke, "_nukemcp_runtime", None)))
         self.enable.clicked.connect(self.activate)
         box.addWidget(self.enable)
-        forget = QtWidgets.QPushButton("Forget local Bridge credential")
+        forget = QtWidgets.QPushButton("Forget saved key")
         forget.clicked.connect(self.forget)
-        box.addWidget(forget)
+        extra.addWidget(forget)
         self.server = QtCore.QProcess(self)
         self.destroyed.connect(self.server.closeWriteChannel)
         self.server.readyReadStandardOutput.connect(self.report)
@@ -97,7 +111,7 @@ class Integrations(QtWidgets.QWidget):
         self.status = label("")
         self.last = prefs.value("last_success", "Never")
         self.attempt = "Never"
-        box.insertWidget(1, self.status)
+        extra.addWidget(self.status)
         controls = QtWidgets.QGridLayout()
         self.buttons = {}
         for i, (title, fn, tip) in enumerate([
@@ -110,50 +124,103 @@ class Integrations(QtWidgets.QWidget):
             button = QtWidgets.QPushButton(title)
             button.setToolTip(tip)
             button.clicked.connect(fn)
-            controls.addWidget(button, i//2, i%2)
+            if i < 2:
+                controls.addWidget(button, i, 0)
+            else:
+                extra.addWidget(button)
             self.buttons[title] = button
         box.addLayout(controls)
         self.details = QtWidgets.QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setMinimumHeight(110)
-        box.addWidget(label("Connection diagnostics"))
-        box.addWidget(self.details)
+        extra.addWidget(label("Connection diagnostics"))
+        extra.addWidget(self.details)
         copy = QtWidgets.QPushButton("Copy diagnostics")
         copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(self.status.text()))
-        box.addWidget(copy)
-        self.buttons["Copy Configuration"].setToolTip("Select View Configuration on a card first. Copies the expected JSON entry.")
+        extra.addWidget(copy)
+        copy.setToolTip("Copy status and runtime information without your keys or project details.")
+        self.buttons["Copy Configuration"].setToolTip("Select View config on a card first. Copies the expected JSON entry.")
         self.log = []
         self.config = ""
         self.cards = {}
         self.actions = []
         self.project = ""
-        box.addWidget(label("Agent integrations | Test uses an independent SDK client. Verify the agent in its own app."))
+        box.addWidget(label("Each app starts its own server. Start Server runs a separate connection check."))
+        box.addWidget(label("Your agents"))
+        self.picker = QtWidgets.QComboBox()
+        self.picker.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.picker.setToolTip("Choose an app to show its setup below. You can add more than one.")
+        self.picker.addItem("Add an agent...", "")
+        box.addWidget(self.picker)
+        self.panels = {}
+        self.names = {}
+        self.chosen = self.prefs.value("mcp/agents", [], type=list)
         for title, key in (("Codex Desktop / CLI","codex"), ("Claude Code","claude"), ("Claude Desktop","desktop"),
                            ("Google Antigravity","antigravity"), ("Gemini CLI","gemini"), ("OpenCode v2","opencode")):
+            self.names[key] = title
+            self.picker.addItem(title, key)
             card = QtWidgets.QGroupBox(title)
+            self.panels[key] = card
             body = QtWidgets.QVBoxLayout(card)
+            body.setContentsMargins(6, 8, 6, 6)
             self.cards[key] = label("Detection and configuration unchecked. MCP untested.")
             body.addWidget(self.cards[key])
             if key == "opencode":
                 self.scope = QtWidgets.QComboBox()
-                self.scope.addItems(["Global configuration", "Choose project folder..."])
+                self.scope.addItems(["Global configuration", "Project folder..."])
                 self.scope.activated.connect(self.scope_changed)
+                self.scope.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
                 body.addWidget(self.scope)
             actions = QtWidgets.QGridLayout()
-            for i, (action, name) in enumerate([("status","View Configuration"), ("install","Install Configuration"),
-                    ("test","Test Connection"), ("remove","Remove"), ("repair","Update / Repair"), ("rollback","Rollback")]):
+            options = QtWidgets.QPushButton("More options")
+            options.setCheckable(True)
+            options.setToolTip("View configuration, repair, remove or restore this connection.")
+            tools = QtWidgets.QWidget()
+            tool_layout = QtWidgets.QVBoxLayout(tools)
+            tool_layout.setContentsMargins(0, 0, 0, 0)
+            tools.hide()
+            options.toggled.connect(tools.setVisible)
+            for i, (action, name) in enumerate([("install","Install"), ("test","Test connection"),
+                    ("status","View config"), ("remove","Remove config"),
+                    ("repair","Update / Repair"), ("rollback","Rollback")]):
                 button = QtWidgets.QPushButton(name)
                 button.setToolTip(name + " for " + title)
                 button.clicked.connect(lambda checked=False, a=action, k=key: self.run(a,k))
-                actions.addWidget(button, i//2, i%2)
+                if i < 2:
+                    actions.addWidget(button, i, 0)
+                else:
+                    tool_layout.addWidget(button)
                 self.actions.append(button)
             body.addLayout(actions)
+            body.addWidget(options)
+            body.addWidget(tools)
+            hide = QtWidgets.QPushButton("Hide this agent")
+            hide.setToolTip("Remove this card from view. The app configuration stays in place.")
+            hide.clicked.connect(lambda checked=False, k=key: self.select_agent(k, False))
+            tool_layout.addWidget(hide)
             box.addWidget(card)
+            card.setVisible(key in self.chosen)
+        self.picker.activated.connect(self.add_agent)
+        box.addWidget(self.more)
+        box.addWidget(self.advanced)
+        box.addStretch()
         self.proc = QtCore.QProcess(self)
         self.proc.finished.connect(self.done)
         self.proc.errorOccurred.connect(self.failure)
         self.runtime.textChanged.connect(self.invalidate)
         self.invalidate()
+
+    def add_agent(self, index):
+        key = self.picker.itemData(index)
+        self.picker.setCurrentIndex(0)
+        if key:
+            self.select_agent(key, True)
+            self.run("status", key, inspect=False)
+
+    def select_agent(self, key, visible):
+        self.panels[key].setVisible(visible)
+        self.chosen = [name for name, card in self.panels.items() if not card.isHidden()]
+        self.prefs.setValue("mcp/agents", self.chosen)
 
     def scope_changed(self):
         self.project = ""
@@ -170,7 +237,7 @@ class Integrations(QtWidgets.QWidget):
         self.config = ""
         self.details.clear()
         for card in self.cards.values():
-            card.setText("Select View Configuration to check installation. MCP untested.")
+            card.setText("Already installed? Test the connection. Otherwise choose Install.")
         self.display("Stopped" if Path(self.runtime.text()).is_file() else "Not installed",
                      "Select the external Python with the server extra. Each agent launches its own server.")
 
@@ -193,8 +260,23 @@ class Integrations(QtWidgets.QWidget):
                  "Nuke: " + ("ready via MCP" if data.get("ready") else "open, MCP readiness unverified"),
                  "Last attempt: " + self.attempt + " | Last success: " + self.last, hint]
         self.status.setText("\n".join(lines))
+        listening = bool(getattr(nuke, "_nukemcp_runtime", None))
+        if state == "Stopped":
+            message = "Local connection enabled" if listening else "Enable the local connection to get started."
+        elif state == "Not installed":
+            message = "Server missing. Install it or choose its location in Advanced."
+        elif state == "Connected":
+            message = "Connected to Nuke"
+        elif loading:
+            message = state + "..."
+        else:
+            message = state + ". " + hint
+        self.summary.setText(message)
+        self.enable.setVisible(not listening)
         self.log.append(now() + " " + state + " " + hint)
         self.log = self.log[-60:]
+        self.buttons["Start Server"].setVisible(not running)
+        self.buttons["Stop Server"].setVisible(running)
         self.buttons["Start Server"].setEnabled(not running and not loading)
         for name in ("Stop Server", "Restart Server"):
             self.buttons[name].setEnabled(running and state != "Stopping")
@@ -275,6 +357,7 @@ class Integrations(QtWidgets.QWidget):
 
     def activate(self):
         if getattr(nuke, "_nukemcp_runtime", None):
+            self.summary.setText("Local connection enabled" if getattr(nuke, "_nukemcp_runtime", None) else ui.status)
             self.details.setPlainText(ui.status + "\nExisting session already running. "
                                       "Clients need its matching credentials.")
             return
@@ -285,8 +368,10 @@ class Integrations(QtWidgets.QWidget):
             ui.status = bootstrap.start(nuke)
             if self.server.state() == QtCore.QProcess.NotRunning:
                 self.invalidate()
+            self.summary.setText("Local connection enabled" if getattr(nuke, "_nukemcp_runtime", None) else ui.status)
             self.details.setPlainText(ui.status + "\nUse Test Connection to verify readiness.")
         except (ValueError, RuntimeError, OSError) as error:
+            self.summary.setText(str(error))
             self.details.setPlainText(str(error))
 
     def forget(self):
@@ -297,15 +382,16 @@ class Integrations(QtWidgets.QWidget):
             credential("bridge-" + str(int(os.getenv("NUKEMCP_PORT", "54831"))), "delete")
             self.details.setPlainText("Forgot vault credential. Restart Nuke. Environment tokens still apply.")
         except (ValueError, RuntimeError) as error:
+            self.summary.setText(str(error))
             self.details.setPlainText(str(error))
 
     def busy(self, state):
-        for item in self.actions + [self.scope]:
+        for item in self.actions + [self.scope, self.picker]:
             item.setEnabled(not state)
         self.runtime.setEnabled(not state and self.server.state() == QtCore.QProcess.NotRunning)
         self.choose_button.setEnabled(self.runtime.isEnabled())
 
-    def run(self, action, client):
+    def run(self, action, client, inspect=True):
         if self.locked():
             return
         path = Path(self.runtime.text())
@@ -323,6 +409,8 @@ class Integrations(QtWidgets.QWidget):
             args.append("--confirm")
         self.active = client
         self.action = action
+        if action == "status" and inspect:
+            self.more.setChecked(True)
         self.prefs.setValue("server_python", str(path))
         self.busy(True)
         card.setText("Working on " + action + "...")
