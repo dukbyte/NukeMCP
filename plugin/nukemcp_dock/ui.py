@@ -447,12 +447,19 @@ def review_text(summary):
     plan = summary["plan"]
     action = plan["action"]
     lines = [action.replace("_", " ").title() + "   |   " + summary["client"]]
+    if action == "roto":
+        lines.append(summary["method"])
+        if summary["mocha"]:
+            lines.append("Connect Mocha Pro and prepare a contour for its Script Editor.")
+        lines.append("%d vertices. The final edge closes automatically." % len(plan["points"]))
+        if plan["snap"] != "off":
+            lines.append("Sample local contrast near each vertex on the selected channel.")
     if action == "batch":
         for i, edit in enumerate(plan["edits"], 1):
             fields = ", ".join("%s: %s" % (k, v) for k, v in edit.items() if k != "action")
             lines.append("%d. %s   %s" % (i, edit["action"].title(), fields))
     for key, value in plan.items():
-        if key in ("action", "edits"):
+        if key in ("action", "edits", "points"):
             continue
         if isinstance(value, list):
             value = " -> ".join(map(str, value))
@@ -482,8 +489,33 @@ def review_edit():
     if plan["action"] in ("connect", "disconnect"):
         details += "\nCurrent input: " + (before[1].fullName() if before[1] else "empty")
     try:
-        result = review.decide(nuke, nuke.ask("Approve this NukeMCP request?\n" + details), summary["id"])
-        if result and "created" in result:
+        if plan["action"] == "roto":
+            prompt = QtWidgets.QMessageBox()
+            prompt.setWindowTitle("Review roto contour")
+            prompt.setTextFormat(QtCore.Qt.PlainText)
+            prompt.setText(details)
+            prompt.setDetailedText("\n".join("(%g, %g)" % tuple(p) for p in plan["points"]))
+            prompt.setStandardButtons(QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+            prompt.setDefaultButton(QtWidgets.QMessageBox.No)
+            approve = prompt.exec_() == QtWidgets.QMessageBox.Yes
+        else:
+            approve = nuke.ask("Approve this NukeMCP request?\n" + details)
+        result = review.decide(nuke, approve, summary["id"])
+        if result and result.get("backend") == "mocha":
+            from .roto import mocha_script
+            dialog = QtWidgets.QMessageBox()
+            dialog.setWindowTitle("Finish the contour in Mocha Pro")
+            dialog.setText("Connected %s. Copy the contour script?" % result["created"][0])
+            dialog.setInformativeText("Launch Mocha Pro from this node. Select the frame matching Nuke %d. "
+                                      "Paste and run in Mocha's Script Editor, then save. No shape exists yet."
+                                      % result["frame"])
+            script = mocha_script(result)
+            dialog.setDetailedText(script)
+            dialog.setStandardButtons(QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+            dialog.setDefaultButton(QtWidgets.QMessageBox.No)
+            if dialog.exec_() == QtWidgets.QMessageBox.Yes:
+                QtWidgets.QApplication.clipboard().setText(script)
+        elif result and "created" in result:
             nuke.message("Created: " + ", ".join(result["created"]))
     except Exception as error:
         nuke.message("Edit failed: " + str(error) + "\nCheck the graph and undo any partial change.")
