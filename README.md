@@ -1,74 +1,97 @@
 # NukeMCP
 
-**An MCP-powered AI integration for Foundry Nuke, NukeX, and Nuke Studio.**
+NukeMCP connects AI assistants to the composition you have open in Foundry Nuke, NukeX or Nuke Studio. Ask an assistant to inspect your node graph, create a grading chain, or turn a useful setup into a reusable tool.
 
-NukeMCP aims to let an AI assistant inspect and operate Nuke through a carefully controlled bridge, starting with node-graph workflows and growing toward timeline operations, 3D workflows, and developer tooling for Gizmos and plugins.
+**You decide what changes.** Inspect a proposed edit in Nuke before approving it. NukeMCP runs on your workstation. You do not need to rent a server. Your AI provider may charge for its services.
 
-## Install the standalone NukeMCP 0.9.0
+## Choose how to work
 
-For an existing installation, close Nuke and copy the **contents**
-of the new NukeMCP folder into the old plugin directory. Its existing
-init.py path can stay unchanged. Keep a backup and enable only one copy.
-For a fresh installation follow these steps.
+| I want to... | Where to start |
+| --- | --- |
+| Use Codex, Claude Code, Claude Desktop, Antigravity, Gemini CLI or OpenCode | Open **MCP** in Nuke and add the app you use. Sign in to that app as usual. |
+| Ask questions or build nodes without leaving Nuke | Open **Settings**, choose a provider and use **Chat**. |
+| Find a previous draft or review a change | Open **History** or **Review**. |
+| Inspect nodes without an AI account | Click **Nodes** or **Selection** in Chat. |
 
-1. Exit all Nuke sessions. Back up your user startup scripts. Disable previous
-   NukeMCP loader entries in init.py, menu.py or NUKE_PATH, leaving other plugins alone.
-2. Extract [NukeMCP.zip](NukeMCP.zip) into your .nuke directory.
-   Check that `.nuke/NukeMCP/menu.py`, `NukeMCP.png` and the folder
-   `nukemcp_dock` sit together. Do not overwrite your own menu.py.
-3. Add this once to your user `.nuke/init.py`:
+You can use either workflow independently. The MCP connection lets another app call tools in Nuke. Chat has its own provider settings.
+
+## Install on Windows
+
+1. Close Nuke and your AI apps. Install [Python for Windows](https://www.python.org/downloads/windows/) version 3.11 or newer with the `python` command available. This is separate from Nuke's built-in Python.
+2. Download **NukeMCP-Windows.zip** from [Releases](https://github.com/dukbyte/NukeMCP/releases). Extract the entire ZIP into a new folder outside your .nuke directory. For an unreleased build see [Builds](#builds).
+3. Double-click **Install NukeMCP.cmd** and confirm. It downloads the local server dependencies, installs the plugin in your user profile and backs up a previous standard installation.
+4. **First install only** -- open `%USERPROFILE%\.nuke\init.py` in a text editor. Create the file if missing. Back it up and add the following lines once. Leave your other plugins and menu.py in place.
 
 ```python
 import nuke
 nuke.pluginAddPath("./NukeMCP")
 ```
 
-4. Restart Nuke. Look for the teal icon in the left Nodes toolbar. Settings shows **NukeMCP 0.9.0**.
-   To confirm the loaded directory in Nuke's Script Editor, run
-   `print(getattr(nuke, "_nukemcp_dock_path", "Plugin loader did not run"))`.
-   Use one loader only. The right pane contains Chat, History, Review, MCP and Settings.
+5. Restart Nuke. Look for **NukeMCP** in the left Nodes toolbar. Open Settings and scroll to the bottom to check **Artist tools r3**.
 
-## Connect an agent
+Already installed in the default folder? Repeat steps 1 to 3 and restart. If your studio manages startup scripts or uses a custom path, check with your pipeline team before installing a second copy.
 
-[Window and History](docs/NUKE_WINDOW.md) | [MCP controls](docs/MCP_INTEGRATIONS.md) | [OpenCode v2](docs/OPENCODE_SETUP.md) | [Troubleshooting](docs/TROUBLESHOOTING.md)
+### Plugin only, macOS or Linux
 
+Extract **NukeMCP.zip** into your home .nuke folder. Check that `~/.nuke/NukeMCP/menu.py` exists. Add the same two lines above and restart. This installs the in-Nuke interface. For external apps also install the server using the [platform guide](docs/MCP_SETUP.md).
 
-Install the external server on the Nuke workstation with Python 3.11 or newer.
-From the repository root in PowerShell run
+## Connect your first app
 
-```powershell
-py -3.11 -m venv "$HOME\.nukemcp\server"
-& "$HOME\.nukemcp\server\Scripts\python.exe" -m pip install ".[server]"
-```
+1. Open a test comp. Choose **NukeMCP > MCP** from the toolbar.
+2. Click **Enable connection** if shown. This stores a local connection key securely.
+3. Choose **Add an agent...** and pick Codex or another app. Repeat only for the apps you want to see.
+4. Close the chosen app before pressing **Install** on its card. This adds the NukeMCP entry to that app's configuration. If the configuration already matches, skip Install.
+5. Select **Test connection**. A successful check means the server could read your comp. Restart the app and open a local conversation on the same machine.
 
-Choose an installed Python version if different. Restart the server after upgrades.
-In the MCP tab enable the local Bridge, select a client,
-check View Configuration, Install Configuration and Test Connection. Restart your client and request node_list.
-No cloud server or in-panel provider account is required for local MCP.
-Your chosen agent may charge for its own inference.
+Try this in the external app.
 
-* [Client configuration, diagnostics and approvals](docs/MCP_SETUP.md)
-* [Windows test procedure](WINDOWS-TEST.md)
-* [Architecture](docs/ARCHITECTURE.md) and [baseline audit](docs/ARCHITECTURE_AUDIT.md)
-* [Optional chat](docs/AI_PROVIDERS.md) and [authentication](docs/AUTHENTICATION.md)
-* [Privacy and permissions](docs/SECURITY.md)
-* [Build and tests](docs/DEVELOPMENT.md), [roadmap](docs/ROADMAP.md) and [file changes](docs/CHANGES.md)
+> Use nukemcp to list my nodes and tell me which ones are selected. Do not change anything.
+
+Then try a change.
+
+> Create a disconnected Blur and wait for my approval.
+
+In Nuke open **Review**, click **Review next edit**, and check the proposed change. Reject it or approve it once. Ask the assistant to list the nodes again.
+
+**Start Server** runs a separate check inside the panel. Your AI apps start their own servers. You can leave the panel check stopped. **Hide this agent** only hides a card. To disconnect an app, close it and use **More options > Remove config**.
+
+## Make something in Chat
+
+Select **Settings > Provider**. Choose a connection or local model, then save. Some providers require an API key or a separate app. Claude browser mode uses manual copy and paste. See [provider choices](docs/AI_PROVIDERS.md).
+
+In **Chat**, choose a task and describe your idea. Press Enter to send or Shift+Enter for a new line.
+
+| Task | Example |
+| --- | --- |
+| Auto | Add a Grade after Read1. |
+| Explain | How do I soften a matte without shifting its edges? |
+| Nodes | Create a Blur with size 12. |
+| Gizmo | Make a SoftPlate Gizmo with Grade gamma 1.1 followed by Blur size 4. |
+| Plugin | Create a menu tool named QuickRotate that rotates the selected image by 15 degrees. |
+
+For nodes, click **Review edit** to approve the change. For a Gizmo or menu plugin, open **Review** to inspect the file, then return to Chat and click **Save Gizmo** or **Save Plugin**. Choose a parent folder. Each export creates a new folder and leaves existing files untouched.
+
+These tools support short chains of Grade, Blur, Transform and NoOp nodes. The assistant supplies a recipe. NukeMCP checks the settings and builds the file locally. Exporting does not install or run it. See [how to test an exported tool](docs/ARTIST_TOOLS.md).
+
+**Nodes** and **Selection** read the graph locally. Turn on **Share selection** only if you want your provider to receive the selected node names and types. History saves conversations locally. Keep credentials and confidential footage details out of prompts.
+
+## Need help?
+
+- [MCP controls](docs/MCP_INTEGRATIONS.md) and [checks for each app](docs/MCP_SETUP.md)
+- [OpenCode](docs/OPENCODE_SETUP.md) and [connection problems](docs/TROUBLESHOOTING.md)
+- [Window and toolbar](docs/NUKE_WINDOW.md), [authentication](docs/AUTHENTICATION.md) and [privacy](docs/SECURITY.md)
+- [Architecture](docs/ARCHITECTURE.md) and [remaining work](docs/ROADMAP.md)
+
+## Builds
+
+On GitHub, open **Actions > Build NukeMCP**, select a successful run and download **NukeMCP-packages**. Extract that download to get both ZIPs. A GitHub account may be required. To build locally run `python build_plugin.py` in a repository checkout.
 
 ## Contributing
 
-This project is in an early prototype stage. Before contributing:
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Include your OS, Nuke version, expected behavior and steps to reproduce. Remove private paths, keys and project data.
 
-1. Open an issue describing the feature or bug.
-2. Include your OS, Nuke version, and relevant logs.
-3. Avoid submitting project files or footage that you do not have permission to share.
-4. Keep changes small and testable.
+## License and affiliation
 
-Contribution guidelines and issue templates can be added as the project matures.
+No license has been selected yet. All rights are reserved by the copyright holder. Do not assume permission to redistribute or reuse this code.
 
-## License
-
-No license has been selected yet. Until a license is added to this repository, all rights are reserved by the copyright holder. Do not assume the code is available for reuse, redistribution, or commercial use.
-
-## Disclaimer
-
-NukeMCP is an independent community project and is not affiliated with, endorsed by, or supported by Foundry. Foundry and Nuke are trademarks of their respective owners.
+NukeMCP is an independent community project. Foundry and Nuke are trademarks of their respective owners.
