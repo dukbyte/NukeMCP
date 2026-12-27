@@ -4,14 +4,14 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from .graph import DESTRUCTIVE, FIELDS
+from .graph import BATCH_ACTIONS, CREATABLE, DESTRUCTIVE, FIELDS
 
 Name = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z_0-9]*$", max_length=256)]
 Label = Annotated[str, Field(pattern=r"^[\w .,:()/-]*$", max_length=100)]
 Names = Annotated[list[Name], Field(min_length=1, max_length=50)]
 Coordinate = Annotated[int, Field(ge=-100000, le=100000)]
 Index = Annotated[int, Field(ge=0, le=1)]
-ClassName = Literal["Blur", "Grade", "Transform", "Merge2", "NoOp"]
+ClassName = Literal[CREATABLE]
 Chain = Annotated[list[Literal["Blur", "Grade", "Transform", "NoOp"]], Field(min_length=1, max_length=8)]
 Receipt = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
 FIELDS_TYPES = dict(target=Name, name=Name, source=Name, names=Names, index=Index, label=Label,
@@ -82,13 +82,25 @@ for name, action, description in [
     ("viewer_capture", "capture", "Request a JPEG from one supported Viewer framebuffer. Requires preview confirmation."),
 ]:
     level = "destructive" if action in DESTRUCTIVE else "review"
-    TOOLS[name] = Tool(action, description + " Queued for human approval.",
+    TOOLS[name] = Tool(action, description + " Check the returned applied or pending state.",
                        schema(name, FIELDS[action], action), level)
 
 
 def variant(action):
     args = schema(action + "Fields", FIELDS[action], action)
     return create_model(action.title(), __base__=args, action=(Literal[action], ...))
+
+
+BatchEdit = Annotated[Union[tuple(variant(k) for k in BATCH_ACTIONS)], Field(discriminator="action")]
+
+
+class BatchPlan(Arguments):
+    edits: Annotated[list[BatchEdit], Field(min_length=1, max_length=16)]
+
+
+TOOLS["graph_apply_edits"] = Tool(
+    "batch", "Use one ordered batch to create nodes, connect existing nodes and set knobs, move or label them. "
+    "Each edit needs action and target. Check applied or pending before continuing.", BatchPlan, "review")
 
 
 class LegacyPlan(Arguments):
