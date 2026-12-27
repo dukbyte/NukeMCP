@@ -21,7 +21,7 @@ def build():
             archive.write(path, "NukeMCP/" + path.relative_to(PLUGIN).as_posix())
 
 
-    sources = [ROOT / name for name in ("Test-NukeMCP.ps1", "README.md", "WINDOWS-TEST.md", "pyproject.toml")]
+    sources = [ROOT / name for name in ("update_windows.py", "Test-NukeMCP.ps1", "README.md", "WINDOWS-TEST.md", "pyproject.toml")]
     sources += list((ROOT / "nukemcp").rglob("*.py")) + list((ROOT / "docs").glob("*.md"))
     with ZipFile(ROOT / "NukeMCP-Windows-Test.zip", "w", ZIP_DEFLATED) as archive:
         for path in sorted(files + sources):
