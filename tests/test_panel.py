@@ -38,14 +38,31 @@ class DockTests(unittest.TestCase):
             prefs = QtCore.QSettings(directory + "/prefs.ini", QtCore.QSettings.IniFormat)
             self.assertFalse(QtGui.QImage("plugin/NukeMCP.png").isNull())
             panel.nuke.toolbar.assert_called_once_with("Nodes")
-            panel.show(3)
+            panel.show(4)
             panel.wrapper.addToPane.assert_called_once_with(panel.nuke.getPaneFor.return_value)
             with patch.object(QtCore, "QSettings", return_value=prefs):
                 stack = QtWidgets.QStackedWidget()
                 dock = panel.Assistant()
                 dock.workspace_ui.store.path = Path(directory) / "nukemcp-panel-test.sqlite3"
                 stack.addWidget(dock)
+                self.assertEqual(dock.tabs.currentIndex(), 4)
+                menu = host.toolbar.return_value.addMenu.return_value
+                actions = {call.args[0]: call.args[1] for call in menu.addCommand.call_args_list}
+                dock.close()
+                actions["History"]()
+                self.assertEqual(dock.tabs.currentIndex(), 1)
+                self.assertFalse(dock.isHidden())
+                summary = panel.Integrations.done.__globals__["describe"](dict(
+                    client="codex", detected=False, installed=True, exists=True,
+                    diagnostics=dict(ready=True, tools=29, nodes=1, permission="review", version="15.1v3")))
+                self.assertIn("Connection test passed", summary)
+                self.assertIn("29 tools | 1 node", summary)
+                self.assertIn("Restart Codex", summary)
+                actions["MCP"]()
                 self.assertEqual(dock.tabs.currentIndex(), 3)
+                self.assertFalse(dock.integrations.buttons["Stop Server"].isEnabled())
+                self.assertIn("opencode", dock.integrations.cards)
+                actions["Settings"]()
                 options = [dock.provider.itemData(i) for i in range(dock.provider.count())]
                 self.assertEqual(options[0], "chatgpt")
                 self.assertEqual(options[-1], "custom")
@@ -82,7 +99,7 @@ class DockTests(unittest.TestCase):
                 dock.disconnect_button.click()
                 self.assertFalse(dock.chat.key)
                 self.assertFalse(dock.chat.model)
-                self.assertEqual([dock.tabs.tabText(i) for i in range(4)], ["Chat", "History", "Review", "Settings"])
+                self.assertEqual([dock.tabs.tabText(i) for i in range(5)], ["Chat", "History", "Review", "MCP", "Settings"])
                 self.assertNotIn("gemini_web", options)
                 dock.provider.setCurrentIndex(options.index("antigravity"))
                 with patch.object(panel.ui.antigravity.Editor, "run", return_value=""):
@@ -129,8 +146,8 @@ class DockTests(unittest.TestCase):
                 dock.chat.review_button.click()
                 host.ask.assert_called_once()
                 host.nodes.Blur.assert_not_called()
-                panel.show(3)
-                self.assertEqual(dock.tabs.currentIndex(), 3)
+                panel.show(4)
+                self.assertEqual(dock.tabs.currentIndex(), 4)
                 panel.show(0)
                 self.assertEqual(dock.tabs.currentIndex(), 0)
                 panel.wrapper.addToPane.assert_called_once()
