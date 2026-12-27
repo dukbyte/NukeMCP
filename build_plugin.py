@@ -5,7 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 PLUGIN = ROOT / "plugin"
-MODULES = ("__init__", "agent", "ui", "panel", "providers", "bridge", "vault", "session", "history", "workspace", "setup_panel", "bootstrap", "operations", "capture", "graph", "account", "connections", "antigravity", "codex_agent")
+MODULES = ("__init__", "agent", "ui", "panel", "providers", "bridge", "vault", "session", "history", "workspace", "setup_panel", "bootstrap", "operations", "capture", "graph", "roto", "account", "connections", "antigravity", "codex_agent")
 
 
 def build():
@@ -27,6 +27,7 @@ def build():
 
     sources = [ROOT / name for name in ("install_windows.py", "Install NukeMCP.cmd", "update_windows.py", "Test-NukeMCP.ps1", "CONTRIBUTING.md", "README.md", "WINDOWS-TEST.md", "pyproject.toml")]
     sources.append(ROOT / "nukemcp/agent_prompt.json")
+    sources.append(ROOT / "docs/assets/nukemcp.svg")
     sources += list((ROOT / "nukemcp").rglob("*.py")) + list((ROOT / "docs").glob("*.md"))
     with ZipFile(ROOT / "NukeMCP-Windows-Test.zip", "w", ZIP_DEFLATED) as archive:
         for path in sorted(files + sources):
