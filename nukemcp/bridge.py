@@ -10,6 +10,7 @@ import socket
 import socketserver
 import threading
 
+from .vault import bridge_token
 from .graph import DESTRUCTIVE, review
 from .operations import READS, inspect_graph, permission, record
 
@@ -20,14 +21,16 @@ CLIENT = "stdio-" + secrets.token_hex(6)
 
 def settings():
     token = os.environ.get("NUKEMCP_TOKEN", "")
-    if len(token) < 32 or not token.isascii():
-        raise ValueError("Set NUKEMCP_TOKEN to a random ASCII secret of at least 32 characters")
     try:
         port = int(os.environ.get("NUKEMCP_PORT", "54831"))
         if not 1 <= port <= 65535:
             raise ValueError
     except ValueError:
         raise ValueError("Invalid NUKEMCP_PORT") from None
+    if not token:
+        token = bridge_token(port)
+    if len(token) < 32 or not token.isascii():
+        raise ValueError("Set NUKEMCP_TOKEN or enable the OS vault bridge in MCP Integrations.")
     return ("127.0.0.1", port), token
 
 
