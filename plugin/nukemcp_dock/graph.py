@@ -8,8 +8,12 @@ from pathlib import Path
 from copy import deepcopy
 
 CLASSES = ("Blur", "Grade", "Transform", "Merge2", "NoOp")
+CREATABLE = CLASSES + ("Constant", "Dot", "Roto", "ColorCorrect", "Shuffle2", "Sharpen",
+                       "Crop", "Reformat", "Invert", "Premult", "Unpremult", "Defocus")
 RANGES = {("Blur", "size"): (0, 500), ("Grade", "gamma"): (0.01, 10),
           ("Transform", "rotate"): (-360, 360)}
+BATCH_ACTIONS = ("create", "connect", "disconnect", "set", "move", "label")
+AUTO_ACTIONS = BATCH_ACTIONS + ("batch", "chain", "layout", "backdrop")
 DESTRUCTIVE = ("delete", "save", "group", "capture")
 FIELDS = {"save": set(), "capture": set(), "delete": {"target"}, "label": {"target", "label"},
           "group": {"names"}, "layout": {"names"}, "backdrop": {"names", "label"},
@@ -35,16 +39,28 @@ def validate_value(kind, name, value):
 
 def resolve(nuke, plan):
     action = plan.get("action")
+    if action == "batch":
+        edits = plan.get("edits")
+        if set(plan) != {"action", "edits"} or not isinstance(edits, list) or not 1 <= len(edits) <= 16:
+            raise ValueError("A batch needs 1 to 16 edits")
+        snapshots = []
+        for edit in edits:
+            if not isinstance(edit, dict) or edit.get("action") not in BATCH_ACTIONS:
+                raise ValueError("Batch supports create, connect, disconnect, set, move and label only")
+            snapshots.append(resolve(nuke, edit))
+        return tuple(snapshots)
     if not isinstance(action, str) or action not in FIELDS:
         raise ValueError("Unexpected operation or fields")
     fields = FIELDS[action] | {"action"}
     if action == "create" and "knobs" in plan:
         fields.add("knobs")
+    if action == "chain" and "settings" in plan:
+        fields.add("settings")
     if set(plan) != fields:
         raise ValueError("Unexpected operation or fields")
     target = plan.get("target")
     if action == "create":
-        if target not in CLASSES:
+        if target not in CREATABLE:
             raise ValueError("Unsupported node class")
         values = plan.get("knobs", {})
         if not isinstance(values, dict):
@@ -81,6 +97,14 @@ def resolve(nuke, plan):
         if (not isinstance(classes, list) or not 1 <= len(classes) <= 8 or
                 any(kind not in ("Grade", "Blur", "Transform", "NoOp") for kind in classes)):
             raise ValueError("Expected 1 to 8 supported single-input nodes")
+        settings = plan.get("settings", [{} for _ in classes])
+        if not isinstance(settings, list) or len(settings) != len(classes):
+            raise ValueError("Expected one settings object per node")
+        for kind, values in zip(classes, settings):
+            if not isinstance(values, dict):
+                raise ValueError("Expected numeric node settings")
+            for knob, value in values.items():
+                validate_value(kind, knob, value)
         source = lookup(nuke, plan["source"])
         return source, source.xpos(), source.ypos()
 
@@ -117,6 +141,7 @@ class Review:
     def __init__(self):
         self.queue = OrderedDict()
         self.results = OrderedDict()
+        self.auto_accept = False
         self.deciding = False
 
     def expire(self):
@@ -160,14 +185,17 @@ class Review:
 
     def propose(self, nuke, plan, owner="local"):
         self.expire()
-        if self.deciding or len(self.queue) >= 16 or (owner == "local" and self.queue) or any(
-                x[1] == owner for x in self.queue.values()):
+        if self.deciding or len(self.queue) >= 16 or (owner == "local" and self.queue):
             raise ValueError("Review the existing proposal first")
         if not isinstance(plan, dict):
             raise ValueError("Expected an operation")
         uid = uuid.uuid4().hex
         self.queue[uid] = ((deepcopy(plan), nuke.root(), resolve(nuke, plan)), owner, time.monotonic())
-        return {"state": "pending", "id": uid, "next": "Use NukeMCP > Review edit in Nuke"}
+        if self.auto_accept and plan["action"] in AUTO_ACTIONS and len(self.queue) == 1:
+            self.decide(nuke, True, uid)
+            return self.result(uid)
+        return {"state": "pending", "id": uid, "queued": len(self.queue),
+                "next": "Review in Nuke. Poll nuke_review_status, then continue remaining tasks."}
 
     def decide(self, nuke, approve, expected=None):
         self.expire()
@@ -208,6 +236,21 @@ class Review:
         undo = nuke.Undo()
         undo.begin("NukeMCP " + action)
         try:
+            if action == "batch":
+                created = []
+                for index, edit in enumerate(plan["edits"], 1):
+                    try:
+                        # Earlier edits can change which connections are legal.
+                        if edit["action"] == "create":
+                            created.append(Review.create(nuke, root, edit, len(created)))
+                        else:
+                            Review.modify(edit, resolve(nuke, edit))
+                    except Exception as exc:
+                        raise ValueError("Edit %d failed. Check the graph and undo any partial batch." % index) from exc
+                result = {"applied": len(plan["edits"])}
+                if created:
+                    result["created"] = created
+                return result
             if action == "layout":
                 x, y = before[0][1:]
                 for i, (item, _, _) in enumerate(before):
@@ -223,31 +266,50 @@ class Review:
                 nuke.collapseToGroup(False)
             elif action == "delete":
                 nuke.delete(node)
-            elif action == "label":
-                node["label"].setValue(plan["label"])
             elif action == "chain":
                 created = []
                 with root:
                     for i, kind in enumerate(plan["classes"], 1):
                         child = getattr(nuke.nodes, kind)(inputs=[node])
+                        if "settings" in plan:
+                            for knob, value in plan["settings"][i - 1].items():
+                                child[knob].setValue(value)
                         child.setXYpos(before[1], before[2] + i * 100)
                         created.append(child.fullName())
                         node = child
                 return {"created": created, "source": plan["source"]}
             elif action == "create":
-                with root:
-                    created = getattr(nuke.nodes, plan["target"])(inputs=[])
-                    for knob, value in plan.get("knobs", {}).items():
-                        created[knob].setValue(value)
-                return {"created": [created.fullName()]}
-            elif action == "move":
-                node.setXYpos(plan["x"], plan["y"])
-            elif action == "set":
-                node[plan["knob"]].setValue(plan["value"])
-            elif not node.setInput(plan["index"], before[2]):
-                raise ValueError("Nuke refused the connection")
+                return {"created": [Review.create(nuke, root, plan)]}
+            else:
+                Review.modify(plan, before)
         finally:
             undo.end()
+
+    @staticmethod
+    def create(nuke, root, plan, offset=0):
+        with root:
+            created = getattr(nuke.nodes, plan["target"])(inputs=[])
+            if offset:
+                created.setXYpos(created.xpos() + offset * 130, created.ypos())
+            for knob, value in plan.get("knobs", {}).items():
+                created[knob].setValue(value)
+            return created.fullName()
+
+    @staticmethod
+    def modify(plan, before):
+        node = before[0]
+        action = plan["action"]
+        if action == "move":
+            node.setXYpos(plan["x"], plan["y"])
+        elif action == "label":
+            node["label"].setValue(plan["label"])
+        elif action == "set":
+            node[plan["knob"]].setValue(plan["value"])
+        elif action in ("connect", "disconnect"):
+            if not node.setInput(plan["index"], before[2]):
+                raise ValueError("Nuke refused the connection")
+        else:
+            raise ValueError("Unsupported edit")
 
 
 review = Review()
