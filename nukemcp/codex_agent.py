@@ -136,7 +136,7 @@ class Session:
     def turn(self, messages, model, cwd):
         thread = self.request("thread/start", ephemeral=True, model=model or None, cwd=cwd,
             sandbox="read-only", approvalPolicy="never", developerInstructions=messages[0]["content"] +
-            " Answer directly. Never use tools, inspect files or run commands.")
+            " Return the requested NukeMCP JSON for graph actions. Never use tools, inspect files or run commands.")
         thread_id = thread["thread"]["id"]
         self.request("turn/start", threadId=thread_id,
                      input=[dict(type="text", text=json.dumps(messages[1:]))])
