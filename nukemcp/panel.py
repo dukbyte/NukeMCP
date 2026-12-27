@@ -54,13 +54,22 @@ class Assistant(QtWidgets.QWidget):
         """)
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setElideMode(QtCore.Qt.ElideNone)
-        self.tabs.setUsesScrollButtons(True)
+        # Native Nuke tab styles can clip short titles to a single glyph.
+        self.tabs.tabBar().hide()
+        self.tabs.tabBar().setFixedHeight(0)
         self.nav = QtWidgets.QWidget()
+        self.nav.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
         layout.addWidget(self.nav)
+        self.auto_banner = QtWidgets.QPushButton("Turn off auto-accept")
+        self.auto_banner.setStyleSheet("QPushButton { color: #ffda62; font-weight: bold; }")
+        self.auto_banner.setToolTip("Stop automatic edits from Chat and all connected agents.")
+        self.auto_banner.setVisible(ui.review.auto_accept)
+        layout.addWidget(self.auto_banner)
         layout.addWidget(self.tabs)
         self.chat = ui.Chat()
         self.tabs.addTab(self.chat, "Chat")
         self.workspace_ui = Workspace(self, PROVIDERS)
+        self.auto_banner.clicked.connect(lambda: self.workspace_ui.toggle_auto(False))
         self.integrations = Integrations(self.prefs)
         container = QtWidgets.QScrollArea()
         container.setWidgetResizable(True)
@@ -80,6 +89,8 @@ class Assistant(QtWidgets.QWidget):
             button.setCheckable(True)
             button.setStyleSheet("QPushButton:checked {background: #24655f; border-color: #74d8cb}")
             button.clicked.connect(lambda checked=False, i=index: self.navigate(i))
+            button.setMinimumWidth(button.fontMetrics().horizontalAdvance(button.text()) + 22)
+            button.setToolTip("Open " + button.text())
             self.nav_grid.addWidget(button, index // 3, index % 3)
             self.nav_buttons.append(button)
         self.tabs.currentChanged.connect(self.mark_tab)
@@ -186,10 +197,16 @@ class Assistant(QtWidgets.QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "nav_buttons"):
-            bar = self.tabs.tabBar()
-            narrow = self.width() < max(410, bar.sizeHint().width() + 18)
-            self.nav.setVisible(narrow)
-            bar.setVisible(not narrow)
+            widths = [b.minimumWidth() for b in self.nav_buttons]
+            columns = 5 if self.width() >= sum(widths) + 26 else 3
+            if self.width() < sum(max(widths[i::3]) for i in range(3)) + 18:
+                columns = 2
+            if columns != getattr(self, "_columns", 3):
+                self._columns = columns
+                for button in self.nav_buttons:
+                    self.nav_grid.removeWidget(button)
+                for i, button in enumerate(self.nav_buttons):
+                    self.nav_grid.addWidget(button, i // columns, i % columns)
 
     def registrations(self):
         entries = json.loads(self.prefs.value("chatgpt/registrations", "[]"))
@@ -540,7 +557,7 @@ class Assistant(QtWidgets.QWidget):
         label = model if local else self.cloud.currentText()
         if key == "custom" and model:
             label += " / " + self.chat.key["url"]
-        self.chat.destination.setText(PROVIDERS[key] + " / " + label if model else "Choose a provider in Settings to chat.")
+        self.chat.destination.setText(PROVIDERS[key] + " / " + label if model else "Try Create a Blur node, or choose a provider in Settings.")
         self.chat.entry.setPlaceholderText("Enter a request UUID" if key == "higgsfield" else "Describe what you want to make...")
         if key == "higgs_mcp":
             self.chat.entry.setPlaceholderText("Type tools to refresh")
