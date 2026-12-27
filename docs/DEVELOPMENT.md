@@ -27,4 +27,12 @@ ensure no text executes. Never submit real keys as test fixtures.
 
 ## Automation
 
-The GitHub Actions Build NukeMCP workflow builds both packages on Windows, runs tests and uploads the NukeMCP-packages artifact on push, pull request and manual dispatch. Publishing a GitHub release triggers a fresh build and a separate job attaches the tested archives. The release job alone has contents write access. Existing assets of the same name are preserved. Verify the Windows installation and real Nuke behavior before publishing.
+**Build NukeMCP** builds and tests both ZIPs on Windows. Branch pushes, pull requests and manual runs upload the **NukeMCP-packages** artifact under Actions. To publish a GitHub Release, verify the Windows installation and real Nuke behavior, commit and push the changes including the workflow, then tag that exact commit. Use an unused `vX.Y.Z` matching `nukemcp.__version__`. For example, for 0.9.0 run
+
+```powershell
+git fetch origin --tags
+git tag -a v0.9.0 -m "NukeMCP 0.9.0"
+git push origin v0.9.0
+```
+
+The tag push runs the tests and creates a release with generated notes, **NukeMCP-Windows.zip** and **NukeMCP.zip**. Check **Actions > Build NukeMCP > publish** and **Releases**. Only the publish job requests contents write access. A mismatched numeric version fails the build. Never move an existing release tag. For a new release update the package version first. Publishing a release manually still triggers a build that adds missing ZIPs where GitHub allows uploads. Reruns preserve existing assets.
