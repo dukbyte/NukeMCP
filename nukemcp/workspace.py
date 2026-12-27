@@ -55,15 +55,51 @@ class Workspace:
         review = W.QWidget()
         dock.tabs.addTab(review, "Review")
         box = W.QVBoxLayout(review)
+        self.auto = W.QCheckBox("Auto-accept edits")
+        self.auto.setToolTip("Apply new routine edits from Chat and authenticated MCP clients for this Nuke session.")
+        self.auto.setChecked(ui.review.auto_accept)
+        self.auto.clicked.connect(self.toggle_auto)
+        box.addWidget(self.auto)
+        note = W.QLabel("Applies to all connected agents until you turn it off or quit Nuke. "
+                        "Delete, save, grouping and capture still need approval.")
+        note.setWordWrap(True)
+        box.addWidget(note)
         self.details = W.QPlainTextEdit()
         self.details.setReadOnly(True)
         box.addWidget(self.details)
-        for label, fn in (("Refresh", self.refresh), ("Review next edit", ui.review_edit)):
+        for label, fn in (("Refresh", self.refresh), ("Review next edit", self.review_next)):
             button = W.QPushButton(label)
             button.setToolTip("Reload the queue and draft." if label == "Refresh" else "Inspect the next change and approve or reject it.")
             button.clicked.connect(fn)
             box.addWidget(button)
         dock.tabs.currentChanged.connect(self.refresh)
+        self.queue_state = ()
+        self.timer = QtCore.QTimer(self.details)
+        self.timer.timeout.connect(self.sync_review)
+        self.timer.start(500)
+
+    def toggle_auto(self, enabled):
+        if enabled:
+            enabled = ui.nuke.ask(
+                "Allow Chat and all connected MCP agents to change nodes and replace connections "
+                "without asking for the rest of this Nuke session? This applies to every open script. "
+                "Existing pending edits still need review.")
+        ui.review.auto_accept = bool(enabled)
+        self.sync_review()
+
+    def sync_review(self):
+        self.auto.setChecked(ui.review.auto_accept)
+        self.dock.auto_banner.setVisible(ui.review.auto_accept)
+        if self.dock.tabs.currentIndex() == 2:
+            ui.review.expire()
+            state = tuple(ui.review.queue)
+            if state != self.queue_state:
+                self.queue_state = state
+                self.refresh()
+
+    def review_next(self):
+        ui.review_edit()
+        self.refresh()
 
     def controls(self, providers):
         widget = W.QWidget()
@@ -137,6 +173,7 @@ class Workspace:
             self.chat.history.clear()
             self.chat.entry.clear()
             self.chat.artifact = None
+            self.chat.last_created = None
             self.chat.task = "Auto"
             self.chat.mode.setCurrentIndex(0)
             self.chat.gizmo = ""
