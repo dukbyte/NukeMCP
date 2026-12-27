@@ -23,12 +23,14 @@ WIDGET = "NukeMCPAssistant"
 WEB = {"claude_web": "https://claude.ai/new"}
 BROWSER = methods("oauth", "agent")
 COMPATIBLE = methods("compatible")
-PROVIDERS = {"chatgpt": "ChatGPT", "codex": "ChatGPT / Codex (Business)",
-             "antigravity": "Gemini / Antigravity", "claude_web": "Claude / browser",
-             "google": "Gemini / Google OAuth", "higgs_mcp": "Higgsfield / account",
-             "ollama": "Ollama", "lmstudio": "LM Studio", "opencode": "OpenCode / Console",
-             "openai": "OpenAI API", "anthropic": "Claude API", "gemini": "Gemini API",
-             "higgsfield": "Higgsfield API / job status", "custom": "Custom Provider"}
+PROVIDERS = {
+    "chatgpt": "ChatGPT", "google": "Gemini (Google OAuth)", "claude_web": "Claude (browser)",
+    "ollama": "Ollama", "lmstudio": "LM Studio",
+    "openai": "OpenAI API", "gemini": "Gemini API", "anthropic": "Claude API",
+    "higgsfield": "Higgsfield API / job status",
+    "codex": "Codex (local agent)", "antigravity": "Antigravity (local agent)",
+    "higgs_mcp": "Higgsfield / account", "opencode": "OpenCode / Console", "custom": "Custom Provider",
+}
 LOCAL = methods("local")
 requested_tab = 0
 
@@ -39,7 +41,7 @@ class Assistant(QtWidgets.QWidget):
         self.setObjectName(PANEL_ID)
         self.prefs = QtCore.QSettings("NukeMCP", "Assistant")
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(3, 5, 3, 5)
         self.setStyleSheet("""
             QPushButton, QComboBox, QLineEdit {padding: 5px; border: 1px solid #78868c;
                 border-radius: 3px; background: #343e44; color: #f0f5f6}
@@ -51,6 +53,10 @@ class Assistant(QtWidgets.QWidget):
             QGroupBox::title {color: #80dfd2; subcontrol-origin: margin}
         """)
         self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setElideMode(QtCore.Qt.ElideNone)
+        self.tabs.setUsesScrollButtons(True)
+        self.nav = QtWidgets.QWidget()
+        layout.addWidget(self.nav)
         layout.addWidget(self.tabs)
         self.chat = ui.Chat()
         self.tabs.addTab(self.chat, "Chat")
@@ -65,14 +71,31 @@ class Assistant(QtWidgets.QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(page)
         self.tabs.addTab(scroll, "Settings")
+        self.nav_grid = QtWidgets.QGridLayout(self.nav)
+        self.nav_grid.setContentsMargins(0, 0, 0, 0)
+        self.nav_grid.setSpacing(3)
+        self.nav_buttons = []
+        for index in range(self.tabs.count()):
+            button = QtWidgets.QPushButton(self.tabs.tabText(index))
+            button.setCheckable(True)
+            button.setStyleSheet("QPushButton:checked {background: #24655f; border-color: #74d8cb}")
+            button.clicked.connect(lambda checked=False, i=index: self.navigate(i))
+            self.nav_grid.addWidget(button, index // 3, index % 3)
+            self.nav_buttons.append(button)
+        self.tabs.currentChanged.connect(self.mark_tab)
+        self.mark_tab(0)
         form = QtWidgets.QVBoxLayout(page)
-        form.addWidget(QtWidgets.QLabel("Optional AI chat"))
+        intro = QtWidgets.QLabel("Choose how to chat inside Nuke. Use MCP to connect an external app.")
+        intro.setWordWrap(True)
+        form.addWidget(intro)
         self.provider = QtWidgets.QComboBox()
         for key, label in PROVIDERS.items():
+            if key in ("ollama", "openai", "codex"):
+                self.provider.insertSeparator(self.provider.count())
             self.provider.addItem(label, key)
         self.workspace = QtWidgets.QComboBox()
         self.codex_method = QtWidgets.QComboBox()
-        self.codex_method.addItem("Use existing login or sign in", "connect")
+        self.codex_method.addItem("Use saved login", "connect")
         self.codex_method.addItem("Switch account / browser", "chatgpt")
         self.codex_method.addItem("Sign in with device code", "chatgptDeviceCode")
         self.hint = QtWidgets.QLabel()
@@ -87,18 +110,18 @@ class Assistant(QtWidgets.QWidget):
         self.url.textEdited.connect(lambda _: self.secret.clear())
         self.timeout = QtWidgets.QSpinBox()
         self.timeout.setRange(5, 300)
-        self.timeout.setSuffix(" seconds timeout")
+        self.timeout.setSuffix(" s")
         self.request_id = QtWidgets.QLineEdit()
         self.request_id.setPlaceholderText("Existing Higgsfield request UUID")
         self.connect_button = QtWidgets.QPushButton()
         self.connect_button.clicked.connect(self.connect_account)
         self.result = ui.Notice()
-        self.disconnect_button = QtWidgets.QPushButton("Disconnect this session")
+        self.disconnect_button = QtWidgets.QPushButton("Disconnect")
         self.disconnect_button.clicked.connect(self.disconnect_account)
         self.usage = QtWidgets.QLabel()
         self.usage.setWordWrap(True)
         self.chat.usage.connect(self.update_usage)
-        self.usage_link = QtWidgets.QPushButton("View ChatGPT usage and limits")
+        self.usage_link = QtWidgets.QPushButton("ChatGPT usage")
         self.usage_link.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(
             QtCore.QUrl("https://chatgpt.com/settings/usage")))
         self.model_label = QtWidgets.QLabel("Local model ID")
@@ -108,14 +131,14 @@ class Assistant(QtWidgets.QWidget):
         self.cloud.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.share = QtWidgets.QCheckBox("Share selected node names and classes")
         self.share.setChecked(self.prefs.value("share", False, type=bool))
-        self.save = QtWidgets.QPushButton("Save provider settings")
+        self.save = QtWidgets.QPushButton("Save settings")
         self.save.clicked.connect(lambda: self.apply(True))
         for control in (self.provider, self.hint, self.workspace, self.codex_method, self.url, self.api_model, self.secret, self.persist, self.timeout, self.request_id, self.connect_button,
                         self.result, self.disconnect_button, self.usage, self.usage_link,
                         self.model_label, self.model, self.cloud, self.share, self.save,
-                        QtWidgets.QLabel("NukeMCP " + __version__ + " | " + BUILD)):
-            labels = {self.provider: "Chat provider", self.workspace: "Workspace", self.url: "Endpoint URL",
-                      self.api_model: "Model ID", self.secret: "API credential", self.timeout: "Timeout (seconds)",
+                        QtWidgets.QLabel("Version: " + __version__)):
+            labels = {self.provider: "Provider", self.workspace: "Workspace", self.url: "Endpoint URL",
+                      self.api_model: "Model ID", self.secret: "API credential", self.timeout: "Timeout",
                       self.request_id: "Job ID", self.cloud: "Available models", self.codex_method: "Sign-in method"}
             if control in labels:
                 field = QtWidgets.QGroupBox(labels[control])
@@ -124,6 +147,21 @@ class Assistant(QtWidgets.QWidget):
                 form.addWidget(field)
             else:
                 form.addWidget(control)
+        form.addWidget(QtWidgets.QLabel(BUILD))
+        project = QtWidgets.QLabel('Project: <a style="color:#80dfd2" href="https://github.com/dukbyte/NukeMCP">NukeMCP on GitHub</a>')
+        project.setOpenExternalLinks(True)
+        project.setWordWrap(True)
+        form.addWidget(project)
+        for combo in self.findChildren(QtWidgets.QComboBox):
+            combo.setMinimumContentsLength(4)
+            combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.persist.setText("Remember key")
+        self.persist.setToolTip("Save a verified API key in your OS vault. Leave the field blank to reconnect.")
+        self.share.setText("Share selection")
+        self.share.setToolTip("Send up to 50 selected node names and classes with each request.")
+        self.save.setToolTip("Use these settings for a new conversation.")
+        self.connect_button.setToolTip("Connect this provider for chat inside Nuke.")
+        self.disconnect_button.setToolTip("Disconnect the selected provider and remove any saved API key.")
         form.addStretch()
         self.job = None
         self.accounts = {}
@@ -136,6 +174,22 @@ class Assistant(QtWidgets.QWidget):
         self.populate()
         self.apply(False)
         self.tabs.setCurrentIndex(requested_tab)
+
+    def navigate(self, index):
+        self.tabs.setCurrentIndex(index)
+        self.mark_tab(index)
+
+    def mark_tab(self, index):
+        for i, button in enumerate(self.nav_buttons):
+            button.setChecked(i == index)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "nav_buttons"):
+            bar = self.tabs.tabBar()
+            narrow = self.width() < max(410, bar.sizeHint().width() + 18)
+            self.nav.setVisible(narrow)
+            bar.setVisible(not narrow)
 
     def registrations(self):
         entries = json.loads(self.prefs.value("chatgpt/registrations", "[]"))
@@ -187,11 +241,13 @@ class Assistant(QtWidgets.QWidget):
         self.secret.setPlaceholderText("Key ID:secret" if media else "Optional bearer key" if key == "custom" else "API key for this session")
         self.request_id.setVisible(media)
         self.connect_button.setVisible(not local)
-        self.connect_button.setText("Continue with ChatGPT" if key == "chatgpt" else "Connect " + PROVIDERS[key])
+        self.connect_button.setText("Connect ChatGPT" if key == "chatgpt" else "Connect " + PROVIDERS[key].split(" (")[0].split(" /")[0])
+        if media:
+            self.connect_button.setText("Check job")
         if key in WEB:
             self.connect_button.setText("Use browser handoff")
         if key == "google":
-            self.connect_button.setText("Choose OAuth JSON and sign in")
+            self.connect_button.setText("Choose OAuth file")
         if key in COMPATIBLE:
             self.connect_button.setText("Use provider")
         self.disconnect_button.setVisible(linked or (key in KEYS and self.persist.isChecked()))
@@ -484,8 +540,8 @@ class Assistant(QtWidgets.QWidget):
         label = model if local else self.cloud.currentText()
         if key == "custom" and model:
             label += " / " + self.chat.key["url"]
-        self.chat.destination.setText(PROVIDERS[key] + " / " + label if model else "Commands only")
-        self.chat.entry.setPlaceholderText("Enter a request UUID" if key == "higgsfield" else "Ask about Nuke or type /nodes")
+        self.chat.destination.setText(PROVIDERS[key] + " / " + label if model else "Choose a provider in Settings to chat.")
+        self.chat.entry.setPlaceholderText("Enter a request UUID" if key == "higgsfield" else "Describe what you want to make...")
         if key == "higgs_mcp":
             self.chat.entry.setPlaceholderText("Type tools to refresh")
         if save:
@@ -541,7 +597,7 @@ def register():
     menu.addCommand("Chat", lambda: show(0))
     menu.addCommand("History", lambda: show(1))
     menu.addCommand("MCP", lambda: show(3))
-    menu.addCommand("Settings", lambda: show(4))
-    menu.addSeparator()
     menu.addCommand("Review edit", ui.review_edit)
+    menu.addSeparator()
+    menu.addCommand("Settings", lambda: show(4))
     nuke._nukemcp_registered = True
