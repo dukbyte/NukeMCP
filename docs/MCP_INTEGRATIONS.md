@@ -1,19 +1,11 @@
-# MCP integrations
+# Choose the apps you use
 
-Open NukeMCP > MCP on the Nodes toolbar. Choose the external server
-environment's Python, enable the OS vault Bridge and use Start Server.
-This opens a private diagnostic SDK session over STDIO. Test Connection
-checks readiness again. Stop Server closes only this session. Restart
-Server reopens it. Each agent launches its own child and can operate
-while the panel test is stopped. Open Logs shows this panel's recent events.
-Copy diagnostics copies runtime, state and timing without configuration.
+Open NukeMCP > MCP on the Nodes toolbar. Enable connection if prompted. Pick an app from Add an agent. This checks its current configuration and remembers the card. Add another app whenever you need one. Adding a card does not write to that app's files.
 
-Use View Configuration on a card to check detection, file location and
-entry match. Copy Configuration copies the last inspected expected entry
-as JSON for inspection. Codex stores TOML. Use Install Configuration to
-perform the actual format-aware edit. Close clients first. Confirm repair
-only if replacing the named entry is intended. Test Connection on a card
-runs the expected server independently. Confirm the client in its own UI.
+Close the app before using Install. A matching entry needs no repair. Test connection checks server startup, tool discovery and a read from Nuke using a separate client. Confirm live access inside the app with a node-list request.
 
-See [client-by-client commands](MCP_SETUP.md), [OpenCode](OPENCODE_SETUP.md)
-and [troubleshooting](TROUBLESHOOTING.md).
+More options on a card lets you inspect, repair, remove or roll back configuration changes. Hide this agent keeps the connection in place and removes the card from view. Choose the app again to restore it.
+
+Start Server opens a private check. Stop Server closes that check. Each external app manages its own session. Show advanced reveals the server Python, restart, logs, runtime information and diagnostic actions. Copy configuration copies the last inspected JSON entry. Codex stores TOML, so use Install to write the correct format.
+
+See [client instructions](MCP_SETUP.md), [OpenCode](OPENCODE_SETUP.md) and [troubleshooting](TROUBLESHOOTING.md).
