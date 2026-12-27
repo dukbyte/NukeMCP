@@ -110,7 +110,7 @@ class Workspace:
         if key == self.chat.provider:
             d.cloud.setCurrentIndex(d.cloud.findData(self.model.currentData()))
         if key in ("custom", "opencode") or (key not in d.accounts and (key not in ("ollama", "lmstudio") or not d.model.currentText())):
-            d.tabs.setCurrentIndex(3)
+            d.tabs.setCurrentIndex(4)
             self.sync()
             return
         d.apply(True)
