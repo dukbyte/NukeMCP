@@ -226,3 +226,5 @@ build/
 venv/
 *.json
 .pytest_cache/
+!nukemcp/agent_prompt.json
+!plugin/nukemcp_dock/agent_prompt.json
