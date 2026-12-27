@@ -13,11 +13,13 @@ class Workspace:
         self.store = History()
         self.item = {}
         self.title = W.QLabel()
+        self.title.setWordWrap(True)
         self.title.setTextFormat(QtCore.Qt.PlainText)
         self.chat.layout().insertWidget(0, self.title)
         self.chat.changed.connect(self.save)
         self.chat.reset.connect(self.new)
         self.chat.tool.connect(self.tool)
+        self.chat.exported.connect(self.exported)
         self.chat.layout().insertWidget(1, self.controls(providers))
         page = W.QWidget()
         dock.tabs.addTab(page, "History")
@@ -38,8 +40,17 @@ class Workspace:
         actions = W.QGridLayout()
         for i, name in enumerate(("Search", "Open", "Rename", "Gizmo", "Duplicate", "Export", "Delete")):
             button = W.QPushButton(name)
+            button.setToolTip({
+                "Search": "Search saved chats with the current filters.",
+                "Open": "Continue this conversation.",
+                "Rename": "Change the title in your history.",
+                "Gizmo": "Set the tool name, version and file reference.",
+                "Duplicate": "Make an independent copy before trying another version.",
+                "Export": "Save the conversation to a new JSON file.",
+                "Delete": "Permanently remove the selected conversation after confirmation.",
+            }[name])
             button.clicked.connect(lambda checked=False, a=name: self.act(a))
-            actions.addWidget(button, i // 3, i % 3)
+            actions.addWidget(button, i // 2, i % 2)
         box.addLayout(actions)
         review = W.QWidget()
         dock.tabs.addTab(review, "Review")
@@ -47,8 +58,9 @@ class Workspace:
         self.details = W.QPlainTextEdit()
         self.details.setReadOnly(True)
         box.addWidget(self.details)
-        for label, fn in (("Refresh", self.refresh), ("Review pending request", ui.review_edit)):
+        for label, fn in (("Refresh", self.refresh), ("Review next edit", ui.review_edit)):
             button = W.QPushButton(label)
+            button.setToolTip("Reload the queue and draft." if label == "Refresh" else "Inspect the next change and approve or reject it.")
             button.clicked.connect(fn)
             box.addWidget(button)
         dock.tabs.currentChanged.connect(self.refresh)
@@ -59,14 +71,17 @@ class Workspace:
         box.setContentsMargins(0, 0, 0, 0)
         self.source, self.model, self.effort = W.QComboBox(), W.QComboBox(), W.QComboBox()
         for combo in (self.source, self.model, self.effort):
-            combo.setMinimumContentsLength(5)
+            combo.setMinimumContentsLength(2)
             combo.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             box.addWidget(combo)
+        self.source.setToolTip("Switch between connected providers. Add a provider in Settings.")
+        self.effort.setToolTip("Choose the reasoning effort for this model.")
         self.names = providers
         self.source.activated.connect(self.switch)
         self.model.activated.connect(self.switch)
         self.effort.activated.connect(self.set_effort)
         button = W.QPushButton("New")
+        button.setToolTip("Start a new conversation. Earlier messages remain in History.")
         button.clicked.connect(self.new)
         box.addWidget(button)
         return widget
@@ -120,9 +135,20 @@ class Workspace:
             self.item = {}
             self.title.setText("New conversation")
             self.chat.history.clear()
+            self.chat.entry.clear()
+            self.chat.artifact = None
+            self.chat.task = "Auto"
+            self.chat.mode.setCurrentIndex(0)
             self.chat.gizmo = ""
             self.chat.log.clear()
             self.chat.review_button.hide()
+
+    def exported(self, name, filename):
+        if filename.endswith(".gizmo"):
+            self.item["gizmo"] = name
+            self.chat.gizmo = name
+        self.item["reference"] = name + "/" + filename
+        self.tool("Saved " + self.item["reference"])
 
     def tool(self, name):
         self.item.setdefault("tools", []).append(name)
@@ -149,9 +175,11 @@ class Workspace:
     def refresh(self):
         try:
             if self.dock.tabs.currentIndex() == 2:
-                pending = ui.review.describe() if ui.review.pending else "No pending edit"
+                pending = ui.review_text(ui.review.describe()) if ui.review.pending else "No pending edit"
                 answers = [m["content"] for m in self.chat.history if m["role"] == "assistant"]
-                self.details.setPlainText(json.dumps(pending, indent=2) + "\n\n" + "\n\n".join(answers))
+                if self.chat.artifact:
+                    answers = [self.chat.artifact.content]
+                self.details.setPlainText(pending + "\n\n" + "\n\n".join(answers))
                 return
             if self.dock.tabs.currentIndex() != 1:
                 return
@@ -180,7 +208,12 @@ class Workspace:
                 self.chat.history = list(x["messages"])
                 self.chat.gizmo = x["gizmo"] + " " + x["version"]
                 self.title.setText(x["title"])
-                self.chat.log.setPlainText("\n".join(x["tools"] + [m["role"] + ": " + m["content"] for m in x["messages"]]))
+                messages = self.chat.history
+                last_answer = bool(messages and messages[-1]["role"] == "assistant")
+                prior = messages[:-1] if last_answer else messages
+                self.chat.log.setPlainText("\n".join(x["tools"] + [m["role"] + ": " + m["content"] for m in prior]))
+                if last_answer:
+                    self.chat.show_reply(messages[-1]["content"])
                 self.dock.tabs.setCurrentIndex(0)
                 return
             if action == "Delete":
