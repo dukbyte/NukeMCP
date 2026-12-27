@@ -20,6 +20,8 @@ def label(text):
     widget = QtWidgets.QLabel(text)
     widget.setTextFormat(QtCore.Qt.PlainText)
     widget.setWordWrap(True)
+    widget.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+    widget.setMinimumHeight(widget.fontMetrics().height() + 6)
     return widget
 
 
@@ -71,6 +73,9 @@ class Integrations(QtWidgets.QWidget):
         self.prefs = prefs
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(8, 8, 8, 8)
+        heading = label("MCP connections")
+        heading.setStyleSheet("font-weight: bold; color: #80dfd2;")
+        box.addWidget(heading)
         self.summary = label("")
         box.addWidget(self.summary)
         self.advanced = QtWidgets.QWidget()
@@ -148,6 +153,7 @@ class Integrations(QtWidgets.QWidget):
         box.addWidget(label("Each app starts its own server. Start Server runs a separate connection check."))
         box.addWidget(label("Your agents"))
         self.picker = QtWidgets.QComboBox()
+        self.picker.setMinimumContentsLength(12)
         self.picker.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.picker.setToolTip("Choose an app to show its setup below. You can add more than one.")
         self.picker.addItem("Add an agent...", "")
@@ -159,10 +165,14 @@ class Integrations(QtWidgets.QWidget):
                            ("Google Antigravity","antigravity"), ("Gemini CLI","gemini"), ("OpenCode v2","opencode")):
             self.names[key] = title
             self.picker.addItem(title, key)
-            card = QtWidgets.QGroupBox(title)
+            card = QtWidgets.QFrame()
             self.panels[key] = card
             body = QtWidgets.QVBoxLayout(card)
             body.setContentsMargins(6, 8, 6, 6)
+            heading = label(title)
+            heading.setObjectName("agent_" + key)
+            heading.setStyleSheet("font-weight: bold; color: #80dfd2; padding: 3px 0;")
+            body.addWidget(heading)
             self.cards[key] = label("Detection and configuration unchecked. MCP untested.")
             body.addWidget(self.cards[key])
             if key == "opencode":
