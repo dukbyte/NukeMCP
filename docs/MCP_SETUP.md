@@ -3,8 +3,8 @@
 Use the README plugin and server installation on the same workstation under
 the same OS login. Exit the isolated test session first. Open a disposable
 script in GUI Nuke. Use the NukeMCP toolbar icon > the MCP tab.
-Choose the absolute path to the trusted external virtual environment Python.
-Enable local Bridge with OS vault. A working listener reports 127.0.0.1:54831.
+Under Show advanced, check the external server Python if you use a custom location.
+Click Enable connection if shown. A working listener reports 127.0.0.1:54831.
 
 On macOS/Linux create the server with python3 -m venv ~/.nukemcp/server
 and run ~/.nukemcp/server/bin/python -m pip install '.[server]'.
@@ -18,10 +18,9 @@ See [OpenCode v2](OPENCODE_SETUP.md) for global and project JSONC configuration.
 
 ## Repeat for each client
 
-1. Close the client. Select it and press View Configuration. Look at detected, path,
-   exists and installed. Detection uses PATH or known Desktop locations.
+1. Close the client. Choose Add an agent, then More options > View config. See Show advanced for details. Detection uses PATH or known Desktop locations.
    A GUI launched without your shell PATH can miss installed tools.
-2. Install adds the user-level nukemcp entry. View Configuration shows expected command
+2. Install adds the user-level nukemcp entry. View config shows expected command
    and args. The helper uses parsed file edits so it can check conflicts,
    validate unrelated settings and restore the original bytes. Update or
    Repair replaces the named entry only after confirmation. Invalid JSON,
@@ -44,7 +43,7 @@ See [OpenCode v2](OPENCODE_SETUP.md) for global and project JSONC configuration.
 | [Antigravity](https://antigravity.google/docs/settings/) | ~/.gemini/config/mcp_config.json | Run agy and /mcp. Verify the global server and avoid duplicate workspace names |
 | [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | ~/.gemini/settings.json | Run gemini mcp list and /mcp inside Gemini |
 
-For other local hosts use the absolute Python command shown by View Configuration with
+For other local hosts use the absolute Python command shown by View config with
 arguments ["-I", "-m", "nukemcp.server"] and STDIO. Each host launches its
 own process. For a terminal equivalent use the installed environment
 
@@ -70,7 +69,7 @@ With NUKEMCP_PERMISSION=review (default on both sides) request
 > Call node_create with target Blur once. Give me the pending receipt ID
 > and wait for my confirmation. Do not retry.
 
-Open Review > Refresh, check client and plan, then Review pending request.
+Open Review > Refresh, check client and plan, then Review next edit.
 Reject first. Ask for nuke_review_status with the ID and check node_list.
 Repeat and approve once. Verify one new disconnected Blur in Nuke and via
 node_list. Undo in Nuke. Approval expires after five minutes. Never retry
